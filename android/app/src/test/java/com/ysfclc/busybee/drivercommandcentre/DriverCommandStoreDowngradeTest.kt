@@ -73,4 +73,47 @@ class DriverCommandStoreDowngradeTest {
         assertTrue(current.items().isEmpty())
         assertTrue(current.whatsappGroups().isEmpty())
     }
+
+    @Test
+    fun partiallyAppliedVersionOneMigrationPreservesExistingColumnAndRow() {
+        val legacy = context.openOrCreateDatabase(
+            "busybee_command_centre.db",
+            Context.MODE_PRIVATE,
+            null
+        )
+        legacy.execSQL(
+            """CREATE TABLE driver_items(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                details TEXT,
+                due_at INTEGER,
+                amount REAL,
+                uri TEXT,
+                done INTEGER NOT NULL DEFAULT 0,
+                recurrence TEXT
+            )"""
+        )
+        legacy.execSQL(
+            """INSERT INTO driver_items(kind,title,details,due_at,amount,uri,done,recurrence)
+               VALUES('insurance','Renew policy','Existing record',1800000000000,125.0,NULL,0,'yearly')"""
+        )
+        // Schema version 1 normally predates both v2 columns, but this fixture
+        // represents an interrupted/experimental migration that already added one.
+        legacy.version = 1
+        legacy.close()
+
+        store = DriverCommandStore(context)
+        val current = store!!
+        val item = current.items().single()
+
+        assertEquals(3, current.readableDatabase.version)
+        assertEquals("insurance", item.kind)
+        assertEquals("Renew policy", item.title)
+        assertEquals("Existing record", item.details)
+        assertEquals(1_800_000_000_000L, item.dueAt)
+        assertEquals(125.0, item.amount!!, 0.0)
+        assertEquals("yearly", item.recurrence)
+        assertTrue(item.completedAt == null)
+    }
 }

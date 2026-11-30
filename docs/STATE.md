@@ -38,6 +38,14 @@ App Observer's Capture 0.6.0 and intelligence-reset lines remain separate resear
 
 Until these are performed on the target phone, label the build **CI-verified, device acceptance pending**, not fully device-verified or product-complete.
 
+
+## Startup recovery PR #30 — idempotent v1 upgrade hardening (2026-11-30)
+
+The draft startup-recovery branch now treats the version-1-to-version-3 driver_items upgrade as idempotent. Before adding the v2 recurrence and completed_at columns, it checks each column independently. This covers an interrupted or experimental schema state in which one column exists while SQLite user_version still reports 1; the existing value is retained and only the missing column is added.
+
+A Robolectric regression fixture creates that partial v1 schema, inserts an existing insurance record, opens it through DriverCommandStore, and verifies the row and existing recurrence value survive while the missing completion timestamp is added as NULL.
+
+**Branch:** fix/startup-crash-recovery-2026-11-27 (PR #30; not merged). The regression and Android build are awaiting the new PR workflow run. This does not replace physical-device migration, rollback or install-over-existing acceptance.
 ---
 
 # Historical engineering checkpoint — 2026-11-14 (superseded by the 2026-11-27 checkpoint below)

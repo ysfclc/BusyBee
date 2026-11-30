@@ -117,8 +117,11 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE driver_items ADD COLUMN recurrence TEXT")
-            db.execSQL("ALTER TABLE driver_items ADD COLUMN completed_at INTEGER")
+            // Experimental builds may have added one column before advancing user_version.
+            // Check each column independently so opening a partially migrated database
+            // does not fail with "duplicate column name" or discard existing values.
+            ensureColumn(db, "driver_items", "recurrence", "TEXT")
+            ensureColumn(db, "driver_items", "completed_at", "INTEGER")
         }
         if (oldVersion < 3) createWhatsAppWatchTables(db)
     }
