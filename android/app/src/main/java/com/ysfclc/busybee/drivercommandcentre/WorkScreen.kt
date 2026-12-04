@@ -88,6 +88,8 @@ fun WorkScreen(
     observations: List<NativeDriverObservation>,
     notices: List<CapturedNotice>,
     history: List<DriverRecord>,
+    loadError: String? = null,
+    onRetry: () -> Unit = {},
     onOpenOffer: (String) -> Unit,
     onSkipOffer: (Long) -> Unit,
     onReviewObservation: (NativeDriverObservation) -> Unit,
@@ -166,6 +168,10 @@ fun WorkScreen(
                 WorkTab("Trips", trips.size, section == WorkSection.TRIPS, Modifier.weight(1f)) { section = WorkSection.TRIPS }
                 WorkTab("Activity", history.size + offers.size + observations.size + notices.size, section == WorkSection.ACTIVITY, Modifier.weight(1f)) { section = WorkSection.ACTIVITY }
             }
+        }
+
+        if (loadError != null) {
+            ErrorBanner(loadError, onRetry)
         }
 
         when (section) {
@@ -352,10 +358,9 @@ private fun WorkTab(label: String, count: Int, selected: Boolean, modifier: Modi
 }
 
 @Composable
-private fun WorkListFrame(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    val colors = LocalBusyBeeColors.current
+private fun ColumnScope.WorkListFrame(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 880.dp).align(Alignment.CenterHorizontally),
         contentPadding = PaddingValues(
             start = BusyBeeSpace.screenGutter,
             end = BusyBeeSpace.screenGutter,
@@ -408,7 +413,7 @@ private fun ObservationCard(value: NativeDriverObservation, onReview: (NativeDri
     val colors = LocalBusyBeeColors.current
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill("Needs review", colors.warning, colors.textPrimary)
+            StatusPill("Needs review", colors.surfaceSunken, colors.warning)
             Spacer(Modifier.weight(1f))
             Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         }
@@ -442,7 +447,7 @@ private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -
     val olderCapture = age >= 15L * 60L * 1000L
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(if (olderCapture) "Older capture" else "New offer", if (olderCapture) colors.warning else colors.success, colors.textPrimary)
+            StatusPill(if (olderCapture) "Older capture" else "New offer", colors.surfaceSunken, if (olderCapture) colors.warning else colors.success)
             Spacer(Modifier.weight(1f))
             Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         }
@@ -508,7 +513,7 @@ private fun TripCard(value: DriverRecord) {
     val colors = LocalBusyBeeColors.current
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(recordTypeLabel(value.type), colors.info, colors.accentContrast)
+            StatusPill(recordTypeLabel(value.type), colors.surfaceSunken, colors.textPrimary)
             Spacer(Modifier.weight(1f))
             Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         }
@@ -575,7 +580,7 @@ private fun ActivityOfferCard(value: DriverOffer) {
     val colors = LocalBusyBeeColors.current
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill("Offer · ${value.status}", colors.warning, colors.textPrimary)
+            StatusPill("Offer · ${value.status}", colors.surfaceSunken, colors.warning)
             Spacer(Modifier.weight(1f))
             Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         }
@@ -591,7 +596,7 @@ private fun ActivityObservationCard(value: NativeDriverObservation) {
     val colors = LocalBusyBeeColors.current
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill("Unclassified evidence", colors.warning, colors.textPrimary)
+            StatusPill("Unclassified evidence", colors.surfaceSunken, colors.warning)
             Spacer(Modifier.weight(1f))
             Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         }
@@ -623,6 +628,27 @@ private fun EmptyState(title: String, message: String, section: String) {
         Text(title, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
         Spacer(Modifier.height(BusyBeeSpace.x2))
         Text(message, style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+    }
+}
+
+@Composable
+private fun ErrorBanner(message: String, onRetry: () -> Unit) {
+    val colors = LocalBusyBeeColors.current
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = BusyBeeSpace.screenGutter, vertical = BusyBeeSpace.x2),
+        shape = BusyBeeShape.card,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceRaised),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(BusyBeeSpace.x3)) {
+            Text("Some Work data could not be loaded", style = MaterialTheme.typography.titleMedium, color = colors.danger)
+            Spacer(Modifier.height(BusyBeeSpace.x1))
+            Text(message, style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+            Spacer(Modifier.height(BusyBeeSpace.x2))
+            OutlinedButton(onClick = onRetry, modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)) {
+                Text("Retry")
+            }
+        }
     }
 }
 
