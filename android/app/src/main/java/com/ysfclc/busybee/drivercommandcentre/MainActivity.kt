@@ -476,31 +476,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildWorkScreen():View {
         val captureStore=DriverAppCaptureStore(this)
-        val colors=WorkScreenColors(
-            background=ComposeColor(BG),
-            surface=ComposeColor(PANEL),
-            raised=ComposeColor(CARD),
-            accent=ComposeColor(MINT),
-            text=ComposeColor(WHITE),
-            muted=ComposeColor(MUTED),
-            warning=ComposeColor(AMBER),
-            divider=ComposeColor(palette.divider),
-            onAccent=ComposeColor(palette.actionText)
-        )
         return ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                WorkScreen(
-                    colors=colors,
-                    offers=commands.offers(),
-                    observations=captureStore.recent(50),
-                    notices=commands.notices(20),
-                    history=mirror.recent(100),
-                    onOpenOffer={ platform -> openPlatform(platform) },
-                    onSkipOffer={ id -> commands.updateOfferStatus(id,"skipped");showTab("WORK") },
-                    onReviewObservation={ observation -> reviewNativeObservation(observation) },
-                    onDiscardObservation={ id -> captureStore.delete(id);showTab("WORK") }
-                )
+                BusyBeeTheme {
+                    WorkScreen(
+                        offers=commands.offers(),
+                        observations=captureStore.recent(50),
+                        notices=commands.notices(20),
+                        history=mirror.recent(100),
+                        onOpenOffer={ platform -> openPlatform(platform) },
+                        onSkipOffer={ id -> commands.updateOfferStatus(id,"skipped");showTab("WORK") },
+                        onReviewObservation={ observation -> reviewNativeObservation(observation) },
+                        onDiscardObservation={ id -> captureStore.delete(id);showTab("WORK") }
+                    )
+                }
             }
         }
     }
