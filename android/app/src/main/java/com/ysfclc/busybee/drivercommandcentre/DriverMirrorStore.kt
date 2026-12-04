@@ -343,7 +343,7 @@ class DriverMirrorStore(context: Context) :
         bonus: Double?,
         distanceKm: Double?,
         durationMinutes: Double?,
-        currency: String = "PLN",
+        currency: String = "",
         pickup: String? = null,
         dropoff: String? = null,
         sourceName: String = "Android screen capture",
