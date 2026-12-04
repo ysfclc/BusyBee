@@ -122,8 +122,7 @@ class DriverMirrorStoreTest {
                 fees = null,
                 bonus = null,
                 distanceKm = null,
-                durationMinutes = null,
-                currency = ""
+                durationMinutes = null
             )
 
             val record = store.recent(10).single { it.id == id }
