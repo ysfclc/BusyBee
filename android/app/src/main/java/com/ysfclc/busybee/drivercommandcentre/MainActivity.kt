@@ -510,11 +510,11 @@ class MainActivity : AppCompatActivity() {
                         notices=noticesResult.getOrDefault(emptyList()),
                         history=historyResult.getOrDefault(emptyList()),
                         loadError=failures.takeIf { it.isNotEmpty() }?.joinToString(),
-                        onRetry={ showTab("WORK") },
-                        onOpenOffer={ platform -> openPlatform(platform) },
-                        onSkipOffer={ id -> commands.updateOfferStatus(id,"skipped");showTab("WORK") },
-                        onReviewObservation={ observation -> reviewNativeObservation(observation) },
-                        onDiscardObservation={ id -> captureStore.delete(id);showTab("WORK") }
+                        onRetry={ safeUiAction("reload Work data") { showTab("WORK") } },
+                        onOpenOffer={ platform -> safeUiAction("open driver app") { openPlatform(platform) } },
+                        onSkipOffer={ id -> safeUiAction("skip offer") { commands.updateOfferStatus(id,"skipped");showTab("WORK") } },
+                        onReviewObservation={ observation -> safeUiAction("review captured evidence") { reviewNativeObservation(observation) } },
+                        onDiscardObservation={ id -> safeUiAction("delete captured evidence") { captureStore.delete(id);showTab("WORK") } }
                     )
                 }
             }
