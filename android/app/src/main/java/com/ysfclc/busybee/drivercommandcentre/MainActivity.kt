@@ -45,7 +45,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -432,10 +431,23 @@ class MainActivity : AppCompatActivity() {
         nav.removeAllViews()
         listOf("DRIVE","WORK","MONEY","YOU").forEach { tab ->
             val title=tab.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }
+            val artworkName=when(tab) {
+                "DRIVE" -> "MAP"
+                "WORK" -> "OFFERS"
+                "MONEY" -> "EARNINGS"
+                else -> "DRIVER HUB"
+            }
+            val icon=BitmapDrawable(resources,MapIconArtwork.tab(this,artworkName)).apply {
+                setBounds(0,0,dp(22),dp(22))
+                setTint(MUTED)
+            }
             val b=label(title,12f,MUTED,true).apply{
                 gravity=Gravity.CENTER
                 minHeight=dp(56)
-                setPadding(dp(5),dp(8),dp(5),dp(8))
+                contentDescription=title
+                setPadding(dp(5),dp(5),dp(5),dp(5))
+                setCompoundDrawables(null,icon,null,null)
+                compoundDrawablePadding=dp(3)
                 setOnClickListener{safeUiAction("open $title"){showTab(tab)}}
             }
             navButtons[tab]=b
@@ -458,7 +470,9 @@ class MainActivity : AppCompatActivity() {
         nav.setBackgroundColor(PANEL)
         navButtons.forEach { (key,b) ->
             val selected=key==destination
-            b.setTextColor(if(selected)WHITE else MUTED)
+            val tint=if(selected)WHITE else MUTED
+            b.setTextColor(tint)
+            b.compoundDrawables[1]?.setTint(tint)
             b.background=rounded(if(selected)palette.selected else Color.TRANSPARENT,14)
         }
         if(mapSelected) {
