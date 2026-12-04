@@ -44,6 +44,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -85,7 +89,7 @@ class MainActivity : AppCompatActivity() {
     private val mapStyleState=MapStyleState()
     private var lastLocation:Location?=null
     private var tilted=true
-    private var selectedTab="MAP"
+    private var selectedTab="DRIVE"
     private var daylightPhase=DaylightPhase.NIGHT
     private var palette=BusyBeePalettes.forPhase(daylightPhase)
     private var activeMapStyleUri=""
@@ -218,7 +222,7 @@ class MainActivity : AppCompatActivity() {
         screenHost=TabScreenHost(content,buildMapScreen())
         showTab("MAP")
         intent.getStringExtra(DriverAlertManager.EXTRA_OPEN_TAB)?.let { requested ->
-            if(requested in setOf("OFFERS","EARNINGS","DRIVER HUB","SOURCES")) showTab(requested)
+            if(requested in setOf("MAP","OFFERS","EARNINGS","DRIVER HUB","SOURCES","DRIVE","WORK","MONEY","YOU")) showTab(requested)
         }
         mapView.getMapAsync { instance ->
             uiCallbacks.post {
@@ -295,7 +299,7 @@ class MainActivity : AppCompatActivity() {
         if(::nav.isInitialized) nav.setBackgroundColor(PANEL)
         refreshActionPalettes()
         if(::screenHost.isInitialized) {
-            if(selectedTab=="MAP") updateMapChromePalette() else showTab(selectedTab)
+            if(selectedTab=="DRIVE") updateMapChromePalette() else showTab(selectedTab)
         }
         if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
     }
@@ -403,13 +407,13 @@ class MainActivity : AppCompatActivity() {
     private fun buildHeader():View {
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(12),dp(17),dp(10));setBackgroundColor(BG)}
         val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-        row.addView(label("BUSYBEE",21f,WHITE,true).apply{letterSpacing=.12f})
+        row.addView(label("BusyBee",23f,WHITE,true).apply{letterSpacing=0f})
         row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
-        row.addView(label("DRIVER COMMAND CENTRE",9f,MINT,true))
-        val diagnostics=label("DIAG",8f,AMBER,true).apply {
+        val diagnostics=label("⋯",22f,AMBER,true).apply {
+            contentDescription="Copy diagnostics"
             gravity=Gravity.CENTER
-            setPadding(dp(8),dp(6),dp(8),dp(6))
-            background=rounded(CARD,8)
+            setPadding(dp(8),dp(2),dp(8),dp(2))
+            background=rounded(CARD,12)
             setOnClickListener {
                 safeUiAction("copy diagnostics") {
                     CrashDiagnostics.record(this@MainActivity,"diagnostics:copy")
@@ -421,44 +425,84 @@ class MainActivity : AppCompatActivity() {
         }
         row.addView(diagnostics,LinearLayout.LayoutParams(-2,dp(30)).apply{marginStart=dp(8)})
         box.addView(row)
-        box.addView(label("ROAD INTELLIGENCE  ·  OFFER DESK  ·  DRIVER LIFE",9f,MUTED,true).apply{setPadding(0,dp(3),0,0);letterSpacing=.06f})
         return box
     }
 
     private fun buildNavigation() {
         nav.removeAllViews()
-        listOf("MAP","OFFERS","EARNINGS","DRIVER HUB","SOURCES").forEach { tab ->
-            val b=label(tab,8.5f,MUTED,true).apply{
+        listOf("DRIVE","WORK","MONEY","YOU").forEach { tab ->
+            val title=tab.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }
+            val b=label(title,12f,MUTED,true).apply{
                 gravity=Gravity.CENTER
-                setPadding(dp(2),dp(6),dp(2),dp(6))
-                val icon=BitmapDrawable(resources,MapIconArtwork.tab(this@MainActivity,tab))
-                icon.setBounds(0,0,dp(20),dp(20))
-                setCompoundDrawables(null,icon,null,null)
-                compoundDrawablePadding=dp(3)
-                setOnClickListener{safeUiAction("open $tab"){showTab(tab)}}
+                minHeight=dp(56)
+                setPadding(dp(5),dp(8),dp(5),dp(8))
+                setOnClickListener{safeUiAction("open $title"){showTab(tab)}}
             }
-            navButtons[tab]=b;nav.addView(b,LinearLayout.LayoutParams(0,-1,1f))
+            navButtons[tab]=b
+            nav.addView(b,LinearLayout.LayoutParams(0,dp(56),1f))
         }
     }
     private fun showTab(tab:String) {
-        CrashDiagnostics.record(this,"tab:$tab")
-        val mapSelected = tab=="MAP"
-        appHeader.visibility = if(mapSelected) View.GONE else View.VISIBLE
-        nav.visibility = if(mapSelected) View.GONE else View.VISIBLE
-        selectedTab=tab
+        val destination=when(tab) {
+            "MAP" -> "DRIVE"
+            "OFFERS" -> "WORK"
+            "EARNINGS" -> "MONEY"
+            "DRIVER HUB", "SOURCES" -> "YOU"
+            else -> tab
+        }
+        CrashDiagnostics.record(this,"tab:$destination")
+        val mapSelected=destination=="DRIVE"
+        appHeader.visibility=if(mapSelected) View.GONE else View.VISIBLE
+        nav.visibility=View.VISIBLE
+        selectedTab=destination
         nav.setBackgroundColor(PANEL)
-        navButtons.forEach{(key,b)->val tint=if(key==tab)MINT else MUTED;b.setTextColor(tint);b.compoundDrawables[1]?.setTint(tint);b.background=rounded(if(key==tab)palette.selected else Color.TRANSPARENT,11)}
+        navButtons.forEach { (key,b) ->
+            val selected=key==destination
+            b.setTextColor(if(selected)WHITE else MUTED)
+            b.background=rounded(if(selected)palette.selected else Color.TRANSPARENT,14)
+        }
         if(mapSelected) {
             screenHost.showMap()
             return
         }
-        val view=when(tab) {
-            "OFFERS"->buildOffersScreen()
-            "EARNINGS"->buildEarningsScreen()
-            "DRIVER HUB"->buildDriverHubScreen()
-            else->buildSourcesScreen()
+        val view=when(destination) {
+            "WORK" -> buildWorkScreen()
+            "MONEY" -> buildEarningsScreen()
+            "YOU" -> buildDriverHubScreen()
+            else -> buildDriverHubScreen()
         }
         screenHost.show(view)
+    }
+
+    private fun buildWorkScreen():View {
+        val captureStore=DriverAppCaptureStore(this)
+        val colors=WorkScreenColors(
+            background=ComposeColor(BG),
+            surface=ComposeColor(PANEL),
+            raised=ComposeColor(CARD),
+            accent=ComposeColor(MINT),
+            text=ComposeColor(WHITE),
+            muted=ComposeColor(MUTED),
+            warning=ComposeColor(AMBER),
+            divider=ComposeColor(palette.divider),
+            onAccent=ComposeColor(palette.actionText)
+        )
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                WorkScreen(
+                    colors=colors,
+                    offers=commands.offers(),
+                    observations=captureStore.recent(50),
+                    notices=commands.notices(20),
+                    history=mirror.recent(100),
+                    onOpenOffer={ platform -> openPlatform(platform) },
+                    onSkipOffer={ id -> commands.updateOfferStatus(id,"skipped");showTab("WORK") },
+                    onReviewObservation={ observation -> reviewNativeObservation(observation) },
+                    onDiscardObservation={ id -> captureStore.delete(id);showTab("WORK") }
+                )
+            }
+        }
     }
 
     private fun showMainMenu() {
@@ -1509,14 +1553,14 @@ class MainActivity : AppCompatActivity() {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(18),0,dp(18),0)
         }
-        val types=arrayOf("offer","trip","payout","adjustment")
+        val types=arrayOf("observation","offer","trip","payout","adjustment")
         val type=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,types)
             val defaultType=when(observation.screenType) {
                 "OFFER" -> "offer"
                 "TRIP" -> "trip"
                 "EARNINGS" -> "payout"
-                else -> "trip"
+                else -> "observation"
             }
             setSelection(types.indexOf(defaultType).coerceAtLeast(0))
         }
@@ -2033,7 +2077,7 @@ class MainActivity : AppCompatActivity() {
                 val granted=grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED
                 DriverAlertManager.setAlertsEnabled(this,granted)
                 Toast.makeText(this,if(granted)"BusyBee driver alerts enabled." else "BusyBee alerts remain off. You can enable them in Android settings.",Toast.LENGTH_LONG).show()
-                if(selectedTab=="OFFERS") showTab("OFFERS")
+                if(selectedTab=="WORK") showTab("WORK")
             }
         }
     }
