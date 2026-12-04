@@ -1,3 +1,9 @@
+# Audit metadata correction — 2026-12-04
+
+The 2026-11-27 checkpoint below was accurate when written, but its `Main branch` field has since become stale. Four documentation-only commits advanced `main`; the main HEAD observed immediately before this correction was `8e519d82dea10feea9a9fdf808a476f5d2e9ff61`. No application-source changes occurred in those commits. The release source revision and signed build #627 remain the last documented production artifact. This correction does not change application code or claim physical-device acceptance.
+
+---
+
 # Current engineering checkpoint — 2026-11-27 (mainline consolidation)
 
 **Main branch:** `a42a24a5923096a908d86ae30fcb9157ec496b39` (latest docs-only follow-up)
