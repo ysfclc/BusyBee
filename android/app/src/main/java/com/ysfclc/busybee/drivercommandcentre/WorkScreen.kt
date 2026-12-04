@@ -180,21 +180,21 @@ fun WorkScreen(
                     normalizedQuery.isBlank() || listOf(it.platform, it.title, it.body).any { value -> value.lowercase(Locale.ROOT).contains(normalizedQuery) }
                 }
                 WorkListFrame {
-                    SearchBox(query, { query = it }, "Search offers and captured evidence")
+                    item { SearchBox(query, { query = it }, "Search offers and captured evidence") }
                     if (filteredObservations.isNotEmpty()) {
-                        SectionHeading("Needs review", filteredObservations.size)
+                        sectionHeading("Needs review", filteredObservations.size)
                         items(filteredObservations, key = { "inbox-observation-${it.id}" }) { observation ->
                             ObservationCard(observation, onReviewObservation) { confirmDelete = observation.id }
                         }
                     }
                     if (filteredOffers.isNotEmpty()) {
-                        SectionHeading("New offers", filteredOffers.size)
+                        sectionHeading("New offers", filteredOffers.size)
                         items(filteredOffers, key = { "inbox-offer-${it.id}" }) { offer ->
                             OfferCard(offer, onOpenOffer) { confirmSkip = offer.id }
                         }
                     }
                     if (filteredNotices.isNotEmpty()) {
-                        SectionHeading("Notifications · evidence only", filteredNotices.size)
+                        sectionHeading("Notifications · evidence only", filteredNotices.size)
                         items(filteredNotices, key = { "inbox-notice-${it.id}" }) { notice -> NoticeCard(notice) }
                     }
                     if (filteredObservations.isEmpty() && filteredOffers.isEmpty() && filteredNotices.isEmpty()) {
@@ -222,18 +222,20 @@ fun WorkScreen(
                     matchesStatus && matchesQuery
                 }
                 WorkListFrame {
-                    SearchBox(query, { query = it }, "Search trips")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)
-                    ) {
-                        TripFilter.entries.forEach { filter ->
-                            FilterChip(
-                                selected = tripFilter == filter,
-                                onClick = { tripFilter = filter },
-                                label = { Text(filter.label) },
-                                modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)
-                            )
+                    item { SearchBox(query, { query = it }, "Search trips") }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)
+                        ) {
+                            TripFilter.entries.forEach { filter ->
+                                FilterChip(
+                                    selected = tripFilter == filter,
+                                    onClick = { tripFilter = filter },
+                                    label = { Text(filter.label) },
+                                    modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)
+                                )
+                            }
                         }
                     }
                     if (filteredTrips.isEmpty()) {
@@ -245,7 +247,7 @@ fun WorkScreen(
                             )
                         }
                     } else {
-                        SectionHeading("Trip records", filteredTrips.size)
+                        sectionHeading("Trip records", filteredTrips.size)
                         items(filteredTrips, key = { "trip-${it.id}" }) { record -> TripCard(record) }
                     }
                 }
@@ -278,18 +280,20 @@ fun WorkScreen(
                     matchesFilter && (normalizedQuery.isBlank() || text.contains(normalizedQuery))
                 }
                 WorkListFrame {
-                    SearchBox(query, { query = it }, "Search activity")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)
-                    ) {
-                        ActivityFilter.entries.forEach { filter ->
-                            FilterChip(
-                                selected = activityFilter == filter,
-                                onClick = { activityFilter = filter },
-                                label = { Text(filter.label) },
-                                modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)
-                            )
+                    item { SearchBox(query, { query = it }, "Search activity") }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)
+                        ) {
+                            ActivityFilter.entries.forEach { filter ->
+                                FilterChip(
+                                    selected = activityFilter == filter,
+                                    onClick = { activityFilter = filter },
+                                    label = { Text(filter.label) },
+                                    modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)
+                                )
+                            }
                         }
                     }
                     if (filteredFeed.isEmpty()) {
@@ -301,7 +305,7 @@ fun WorkScreen(
                             )
                         }
                     } else {
-                        SectionHeading("Recent activity", filteredFeed.size)
+                        sectionHeading("Recent activity", filteredFeed.size)
                         items(filteredFeed, key = { it.key }) { item ->
                             when (item) {
                                 is WorkActivity.Record -> ActivityRecordCard(item.value)
@@ -363,8 +367,7 @@ private fun WorkListFrame(content: androidx.compose.foundation.lazy.LazyListScop
     )
 }
 
-@Composable
-private fun androidx.compose.foundation.lazy.LazyListScope.SectionHeading(title: String, count: Int) {
+private fun androidx.compose.foundation.lazy.LazyListScope.sectionHeading(title: String, count: Int) {
     item {
         val colors = LocalBusyBeeColors.current
         Row(
