@@ -95,7 +95,7 @@ class DriverMirrorStoreTest {
                 "platform" to "Bolt",
                 "record_type" to "completed_trip",
                 "gross" to "25.00",
-                "currency" to "PLN1"
+                "currency" to "ZZZ"
             )
             assertThrows(IllegalArgumentException::class.java) {
                 store.importRows("bad-currency.csv", listOf(row))
