@@ -35,12 +35,12 @@ internal object DriverAlertManager {
 
     fun notifyDriverAppUpdate(context: Context, platform: String, screenType: String, source: String) {
         if (!alertsEnabled(context) || !notificationsAllowed(context)) return
-        if (screenType == "DRIVER SCREEN" || screenType == "UPDATE") return
+        if (screenType !in setOf("OFFER", "TRIP", "EARNINGS", "PAYOUT", "ADJUSTMENT")) return
 
         val openTab = when (screenType) {
             "OFFER" -> "OFFERS"
             "TRIP", "EARNINGS", "PAYOUT", "ADJUSTMENT" -> "EARNINGS"
-            else -> "OFFERS"
+            else -> return
         }
         val detail = when (screenType) {
             "OFFER" -> "New offer information detected. Open BusyBee to review it."
@@ -92,9 +92,14 @@ internal object DriverAlertManager {
     fun classifyNotification(title: String, body: String): String {
         val text = "$title\n$body".lowercase()
         return when {
-            listOf("earnings", "payout", "payment", "weekly total", "today total", "zarobki", "wypłata", "rozliczenie").any(text::contains) -> "EARNINGS"
-            listOf("new trip", "new ride", "offer", "request", "pickup", "accept", "nowa oferta", "nowy kurs", "odbiór", "zaakceptuj").any(text::contains) -> "OFFER"
-            listOf("trip complete", "ride complete", "completed trip", "przejazd zakończony", "ukończono kurs").any(text::contains) -> "TRIP"
+            listOf("earnings", "earning", "payout", "payment", "weekly total", "today total",
+                "zarobki", "wypłata", "rozliczenie").any(text::contains) -> "EARNINGS"
+            listOf("trip complete", "ride complete", "completed trip", "completed ride",
+                "trip details", "ride details", "trip summary", "ride summary",
+                "przejazd zakończony", "ukończono kurs", "szczegóły przejazdu").any(text::contains) -> "TRIP"
+            listOf("new trip request", "new ride request", "trip request", "ride request",
+                "new trip offer", "new ride offer", "offer", "request", "nowa oferta",
+                "nowy kurs", "zaakceptuj ofertę", "zaakceptuj kurs", "oferta przejazdu").any(text::contains) -> "OFFER"
             else -> "UPDATE"
         }
     }

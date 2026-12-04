@@ -1509,14 +1509,16 @@ class MainActivity : AppCompatActivity() {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(18),0,dp(18),0)
         }
-        val types=arrayOf("offer","trip","payout","adjustment")
+        // Unclassified screens remain observations until the driver deliberately
+        // assigns a financial record type; never silently default them to trips.
+        val types=arrayOf("observation","offer","trip","payout","adjustment")
         val type=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,types)
             val defaultType=when(observation.screenType) {
                 "OFFER" -> "offer"
                 "TRIP" -> "trip"
                 "EARNINGS" -> "payout"
-                else -> "trip"
+                else -> "observation"
             }
             setSelection(types.indexOf(defaultType).coerceAtLeast(0))
         }

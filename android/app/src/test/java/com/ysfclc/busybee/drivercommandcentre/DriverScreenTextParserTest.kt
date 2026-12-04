@@ -44,6 +44,7 @@ class DriverScreenTextParserTest {
         )
 
         assertNotNull(parsed)
+        assertEquals("TRIP", parsed?.screenType)
         assertEquals("Main Street 12, Kraków", parsed?.pickup)
         assertEquals("Rynek Główny, Kraków", parsed?.dropoff)
         assertEquals("ACCESSIBILITY_UI", parsed?.sourceType)
@@ -62,6 +63,42 @@ class DriverScreenTextParserTest {
         assertNotNull(parsed)
         assertNull(parsed?.pickup)
         assertNull(parsed?.dropoff)
+    }
+
+    @Test
+    fun pickupAndAcceptControlsAloneDoNotClassifyAScreenAsAnOffer() {
+        val parsed = DriverScreenTextParser.parse(
+            platform = "Uber",
+            text = "Driver app\nPickup in 7 min\nAccept\nFare 18.50 PLN",
+            capturedAt = 1_800_000_000_000L
+        )
+
+        assertNotNull(parsed)
+        assertEquals("DRIVER SCREEN", parsed?.screenType)
+    }
+
+    @Test
+    fun explicitNewTripRequestRemainsAnOffer() {
+        val parsed = DriverScreenTextParser.parse(
+            platform = "Bolt",
+            text = "NEW TRIP REQUEST\nPickup in 2 min\nFare 18.50 PLN",
+            capturedAt = 1_800_000_000_000L
+        )
+
+        assertNotNull(parsed)
+        assertEquals("OFFER", parsed?.screenType)
+    }
+
+    @Test
+    fun completedTripClassificationWinsOverPickupAndDestinationLabels() {
+        val parsed = DriverScreenTextParser.parse(
+            platform = "Uber",
+            text = "TRIP COMPLETE\nPickup: Main Street\nDestination: Old Town\nFare 42.50 PLN",
+            capturedAt = 1_800_000_000_000L
+        )
+
+        assertNotNull(parsed)
+        assertEquals("TRIP", parsed?.screenType)
     }
 
     @Test

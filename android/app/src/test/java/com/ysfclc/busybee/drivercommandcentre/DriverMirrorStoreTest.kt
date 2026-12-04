@@ -63,6 +63,37 @@ class DriverMirrorStoreTest {
     }
 
     @Test
+    fun savesUnclassifiedNativeScreenAsObservationNotOfferOrTrip() {
+        val store = newStore()
+        try {
+            val id = store.saveReviewedNativeObservation(
+                platform = "Uber",
+                recordType = "observation",
+                capturedAt = 1_800_000_000_000L,
+                visibleText = "Driver app\nPickup in 7 min\nAccept",
+                gross = null,
+                fees = null,
+                bonus = null,
+                distanceKm = null,
+                durationMinutes = null,
+                sourceName = "Android live UI listener",
+                parseConfidence = 0.30
+            )
+
+            assertTrue(id > 0L)
+            val summary = store.summary()
+            assertEquals(1, summary.records)
+            assertEquals(0, summary.trips)
+            assertEquals(0, summary.offers)
+            assertEquals("observation", store.recent().single().type)
+            assertEquals(null, store.recent().single().gross)
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun rollsBackImportBatchAndEvidenceWhenARowFailsMidTransaction() {
         val store = newStore()
         try {
