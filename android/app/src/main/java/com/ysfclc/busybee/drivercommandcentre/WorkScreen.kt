@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,8 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -145,7 +142,7 @@ fun WorkScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 880.dp)
+                .widthIn(max = BusyBeeLayout.contentMaxWidth)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = BusyBeeSpace.screenGutter, vertical = BusyBeeSpace.x5)
         ) {
@@ -469,6 +466,7 @@ private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -
         Spacer(Modifier.height(BusyBeeSpace.x2))
         Text("Currency was not stored for this offer · ${String.format(Locale.ROOT, "%.0f min", value.durationMin)} estimated trip", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         Text("Captured ${timeLabel(value.capturedAt)} · age is not an expiry signal", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        EvidenceDisclosure(value.source, value.raw)
         Spacer(Modifier.height(BusyBeeSpace.x3))
         Row(horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)) {
             Button(
@@ -532,6 +530,7 @@ private fun TripCard(value: DriverRecord) {
             color = colors.textSecondary
         )
         Text(value.occurredAt ?: "Date not supplied", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        EvidenceDisclosure(value.sourceName, value.raw)
     }
 }
 
@@ -572,6 +571,7 @@ private fun ActivityRecordCard(value: DriverRecord) {
             color = colors.textSecondary
         )
         Text(value.occurredAt ?: "Date not supplied", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        EvidenceDisclosure(value.sourceName, value.raw)
     }
 }
 
@@ -588,6 +588,7 @@ private fun ActivityOfferCard(value: DriverOffer) {
         Text(routeLabel(value.pickup, value.destination), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
         Text("Fare ${String.format(Locale.ROOT, "%.2f", value.fare)} · bonus ${String.format(Locale.ROOT, "%.2f", value.bonus)} · currency unknown", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
         Text("Captured ${timeLabel(value.capturedAt)}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        EvidenceDisclosure(value.source, value.raw)
     }
 }
 
@@ -638,7 +639,7 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = BusyBeeSpace.screenGutter, vertical = BusyBeeSpace.x2),
         shape = BusyBeeShape.card,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceRaised),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = BusyBeeElevation.none)
     ) {
         Column(Modifier.fillMaxWidth().padding(BusyBeeSpace.x3)) {
             Text("Some Work data could not be loaded", style = MaterialTheme.typography.titleMedium, color = colors.danger)
@@ -647,6 +648,29 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit) {
             Spacer(Modifier.height(BusyBeeSpace.x2))
             OutlinedButton(onClick = onRetry, modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)) {
                 Text("Retry")
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvidenceDisclosure(source: String, raw: String) {
+    val colors = LocalBusyBeeColors.current
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)) {
+            Text(if (expanded) "Hide source evidence" else "View source evidence")
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier.fillMaxWidth().background(colors.surfaceSunken, BusyBeeShape.control).padding(BusyBeeSpace.x3)
+            ) {
+                Text("Source · ${source.ifBlank { "Not recorded" }}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                Spacer(Modifier.height(BusyBeeSpace.x1))
+                Text(raw.take(800).ifBlank { "No original text was stored." }, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                if (raw.length > 800) {
+                    Text("Showing first 800 characters", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                }
             }
         }
     }
