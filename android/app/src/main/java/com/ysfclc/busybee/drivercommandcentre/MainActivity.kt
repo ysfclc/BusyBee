@@ -1543,16 +1543,10 @@ class MainActivity : AppCompatActivity() {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(18),0,dp(18),0)
         }
-        val types=arrayOf("observation","offer","trip","payout","adjustment")
+        val types=arrayOf("Choose type…","observation","offer","trip","payout","adjustment")
         val type=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,types)
-            val defaultType=when(observation.screenType) {
-                "OFFER" -> "offer"
-                "TRIP" -> "trip"
-                "EARNINGS" -> "payout"
-                else -> "observation"
-            }
-            setSelection(types.indexOf(defaultType).coerceAtLeast(0))
+            setSelection(0)
         }
         val amount=field("Amount / gross (confirm or correct)",observation.detectedAmount?.toString().orEmpty())
         val fees=field("Platform fees (blank = unknown)","")
@@ -1561,7 +1555,7 @@ class MainActivity : AppCompatActivity() {
         val dropoff=field("Drop-off / destination (optional)",observation.dropoff.orEmpty())
         val distance=field("Trip distance km",observation.distanceKm?.toString().orEmpty())
         val duration=field("Trip duration minutes",observation.durationMinutes?.toString().orEmpty())
-        val currency=field("Currency code","PLN")
+        val currency=field("Currency code (3 letters; leave blank if unknown)","")
         val sourceLabel=if(observation.sourceType=="ACCESSIBILITY_UI")"LIVE ANDROID UI OBSERVATION" else "MANUAL ANDROID SCREEN OCR"
         form.addView(label("SOURCE · "+sourceLabel,9f,MINT,true).apply{setPadding(0,0,0,dp(3))})
         form.addView(label("PARSER CONFIDENCE · "+String.format(Locale.US,"%.0f%%",observation.parseConfidence*100)+" · rule-based signal; verify every value",8f,AMBER,false).apply{setPadding(0,0,0,dp(5))})
@@ -1575,10 +1569,6 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Review ${observation.platform} data")
             .setView(scroll)
             .setNegativeButton("Cancel",null)
-            .setNeutralButton("Discard") { _,_ ->
-                DriverAppCaptureStore(this).delete(observation.id)
-                showTab("EARNINGS")
-            }
             .setPositiveButton("Confirm & save") { _,_ ->
                 fun parsed(edit:EditText, fieldName:String):Double? {
                     val raw=edit.text.toString().trim()
@@ -1588,17 +1578,29 @@ class MainActivity : AppCompatActivity() {
                     return value
                 }
                 try {
+                    require(type.selectedItemPosition > 0) { "Choose what this evidence represents, or cancel and leave it in Needs review." }
+                    val selectedType=type.selectedItem.toString()
+                    val reviewedGross=parsed(amount,"Amount")
+                    val reviewedFees=parsed(fees,"Fees")
+                    val reviewedBonus=parsed(bonus,"Bonus")
+                    val reviewedCurrency=currency.text.toString().trim().uppercase(Locale.ROOT)
+                    require(reviewedCurrency.isBlank() || reviewedCurrency.matches(Regex("[A-Z]{3}"))) {
+                        "Currency must be a three-letter ISO code."
+                    }
+                    require(selectedType == "observation" || listOf(reviewedGross,reviewedFees,reviewedBonus).all { it == null } || reviewedCurrency.isNotBlank()) {
+                        "Enter the currency for the financial values, or clear those values if the currency is unknown."
+                    }
                     mirror.saveReviewedNativeObservation(
                         platform=observation.platform,
-                        recordType=type.selectedItem.toString(),
+                        recordType=selectedType,
                         capturedAt=observation.capturedAt,
                         visibleText=observation.visibleText,
-                        gross=parsed(amount,"Amount"),
-                        fees=parsed(fees,"Fees"),
-                        bonus=parsed(bonus,"Bonus"),
+                        gross=reviewedGross,
+                        fees=reviewedFees,
+                        bonus=reviewedBonus,
                         distanceKm=parsed(distance,"Distance"),
                         durationMinutes=parsed(duration,"Duration"),
-                        currency=currency.text.toString(),
+                        currency=reviewedCurrency,
                         pickup=pickup.text.toString(),
                         dropoff=dropoff.text.toString(),
                         sourceName=if(observation.sourceType=="ACCESSIBILITY_UI")"Android live UI listener" else "Android screen capture",
