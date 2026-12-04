@@ -267,7 +267,8 @@ fun WorkScreen(
                 val filteredFeed = feed.filter { item ->
                     val matchesFilter = when (activityFilter) {
                         ActivityFilter.ALL -> true
-                        ActivityFilter.OFFERS -> item is WorkActivity.Offer
+                        ActivityFilter.OFFERS -> item is WorkActivity.Offer ||
+                            (item is WorkActivity.Record && item.value.type.equals("offer", true))
                         ActivityFilter.TRIPS -> item is WorkActivity.Record && item.value.type.lowercase(Locale.ROOT) in TRIP_TYPES
                         ActivityFilter.PAYOUTS -> item is WorkActivity.Record && item.value.type.equals("payout", true)
                         ActivityFilter.ADJUSTMENTS -> item is WorkActivity.Record && item.value.type.equals("adjustment", true)
