@@ -1543,7 +1543,7 @@ class MainActivity : AppCompatActivity() {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(18),0,dp(18),0)
         }
-        val types=arrayOf("Choose type…","observation","offer","trip","payout","adjustment")
+        val types=arrayOf("Choose type…","observation","offer","trip","ride","completed_trip","payout","adjustment")
         val type=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,types)
             setSelection(0)
@@ -1608,7 +1608,7 @@ class MainActivity : AppCompatActivity() {
                     )
                     DriverAppCaptureStore(this).delete(observation.id)
                     Toast.makeText(this,"Driver-reviewed record saved with original screen evidence.",Toast.LENGTH_LONG).show()
-                    showTab("EARNINGS")
+                    showTab("WORK")
                 } catch(error:Exception) {
                     Toast.makeText(this,error.message ?: "Record could not be saved",Toast.LENGTH_LONG).show()
                 }
