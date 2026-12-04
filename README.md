@@ -27,7 +27,7 @@ The map-first/native-capture integration (PR #16) is merged into `main` at merge
 
 The mainline workflow now uses the existing `BUSYBEE_KEYSTORE_BASE64` and `BUSYBEE_KEYSTORE_PASSWORD` secrets, discovers the keystore alias, refuses to publish a debug APK as a mainline release, and checks the package/launcher resources before building. The launcher artwork guard prevents the missing-icon regression from silently returning.
 
-**Data architecture on main:** `busybee_driver_mirror.db` (schema v4) contains imported driver evidence/records and the additive `provider_events` ledger. `busybee_command_centre.db` (schema v3) contains offers, notices, driver items, community/road data, settings and selected WhatsApp-group records. These are the two established production stores.
+**Data architecture on main:** three SQLite stores currently exist. `busybee_driver_mirror.db` (schema v4) contains imported driver evidence/records and the additive `provider_events` ledger. `busybee_command_centre.db` (schema v3) contains offers, notices, driver items, community/road data, settings and selected WhatsApp-group records. `busybee_native_app_capture.db` (schema v3) contains raw native UI/OCR observations awaiting driver review. PR #29 proposes a fourth database (`busybee_driver_activity.db`) and remains draft; do not merge it wholesale.
 
 **Held work:** PR #29 remains draft. Its proposed `busybee_driver_activity.db` third database is still the active read source on that branch; its migration/consolidation is not complete and it has not passed physical-device parity checks. Do not merge it wholesale or replace the current stores. App Observer remains a separate research/POC line, not a production BusyBee provider integration.
 
