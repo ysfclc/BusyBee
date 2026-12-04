@@ -85,6 +85,9 @@ class DriverMirrorStoreTest {
             assertEquals(18.50, record.gross!!, 0.001)
             assertTrue(record.raw.contains("no verified event type"))
             assertTrue(store.evidencePreview(10).any { it.contains("no verified event type") })
+            assertEquals(0, store.summary().trips)
+            assertEquals(null, store.summary().gross)
+            assertEquals(null, store.summary().knownNet)
         } finally {
             store.close()
             RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
