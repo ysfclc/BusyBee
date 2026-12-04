@@ -459,7 +459,7 @@ private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -
         Spacer(Modifier.height(BusyBeeSpace.x3))
         Row(horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x5)) {
             AmountFact("Fare", value.fare)
-            AmountFact("Bonus", value.bonus)
+            AmountFact("Bonus", value.bonus.takeIf { it > 0.0 })
             Column {
                 Text("Distance", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                 Text(String.format(Locale.ROOT, "%.1f km", value.totalKm), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
@@ -482,11 +482,11 @@ private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -
 }
 
 @Composable
-private fun AmountFact(label: String, amount: Double) {
+private fun AmountFact(label: String, amount: Double?) {
     val colors = LocalBusyBeeColors.current
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-        Text(String.format(Locale.ROOT, "%.2f", amount), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+        Text(amount?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "Not recorded", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
     }
 }
 
@@ -589,7 +589,11 @@ private fun ActivityOfferCard(value: DriverOffer) {
         }
         Spacer(Modifier.height(BusyBeeSpace.x2))
         Text(routeLabel(value.pickup, value.destination), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Text("Fare ${String.format(Locale.ROOT, "%.2f", value.fare)} · bonus ${String.format(Locale.ROOT, "%.2f", value.bonus)} · currency unknown", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+        val bonusText=value.bonus.takeIf { it > 0.0 }?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "not recorded"
+        Text("Fare ${String.format(Locale.ROOT, "%.2f", value.fare)} · bonus $bonusText · currency unknown", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+        if (value.bonus == 0.0) {
+            Text("The legacy offer store cannot distinguish a zero bonus from a missing bonus.", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        }
         Text("Captured ${timeLabel(value.capturedAt)}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         EvidenceDisclosure(value.source, value.raw)
     }
