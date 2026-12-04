@@ -562,6 +562,7 @@ private fun ActivityRecordCard(value: DriverRecord) {
         Spacer(Modifier.height(BusyBeeSpace.x1))
         Text(
             when (value.type.lowercase(Locale.ROOT)) {
+                "observation" -> "Source observation · no financial event confirmed"
                 "payout" -> "Payout · ${moneyLabel(value.gross, value.currency)}"
                 "adjustment" -> "Earnings adjustment · ${moneyLabel(value.gross, value.currency)}"
                 "offer" -> "Saved offer record · no trip revenue inferred"
