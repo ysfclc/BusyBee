@@ -287,7 +287,7 @@ class DriverMirrorStore(context: Context) :
                 val type = row["record_type"].orEmpty().trim().lowercase(Locale.ROOT).ifBlank { "unknown" }
                 val currency = row["currency"].orEmpty().trim().uppercase(Locale.ROOT)
                 require(currency.isBlank() || isIso4217CurrencyCode(currency)) {
-                    "Import row ${rowIndex + 1}: currency must be a three-letter ISO code or blank when unknown"
+                    "Import row ${rowIndex + 1}: currency must be a valid ISO-4217 code or blank when unknown"
                 }
                 val raw = row.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" }
                 val fingerprint = sha256(listOf(platform.lowercase(Locale.ROOT), type, row["external_id"].orEmpty(), row["occurred_at"].orEmpty(), raw).joinToString("|"))
@@ -366,7 +366,7 @@ class DriverMirrorStore(context: Context) :
         // Never silently turn an unlabelled amount into PLN.
         val safeCurrency = currency.trim().uppercase(Locale.ROOT)
         require(safeCurrency.isBlank() || isIso4217CurrencyCode(safeCurrency)) {
-            "Use a three-letter currency code or leave it blank when unknown"
+            "Use a valid ISO-4217 currency code or leave it blank when unknown"
         }
         val raw = visibleText.take(5000)
         val safePickup = pickup?.trim()?.take(180)?.takeIf { it.isNotBlank() }
