@@ -339,7 +339,7 @@ class DriverMirrorStore(context: Context) :
         val safePlatform = platform.trim().take(60)
         require(safePlatform.matches(Regex("[\\p{L}0-9 ._-]{2,60}"))) { "Enter a valid driver platform name" }
         val type = recordType.trim().lowercase(Locale.ROOT)
-        require(type in setOf("offer", "trip", "ride", "completed_trip", "payout", "adjustment")) {
+        require(type in setOf("observation", "offer", "trip", "ride", "completed_trip", "payout", "adjustment")) {
             "Choose a supported record type"
         }
         require(visibleText.isNotBlank()) { "Original screen evidence is missing" }
