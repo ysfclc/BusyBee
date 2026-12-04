@@ -87,7 +87,7 @@ Tokens are the only source of visual values. Components consume semantic tokens;
 | border | #D9E2DC | #2B3A32 | Dividers, outlines |
 | text-primary | #17231D | #F1F6F2 | Main content |
 | text-secondary | #52645A | #B2C0B7 | Supporting content |
-| text-disabled | #89968E | #718078 | Disabled content |
+| text-disabled | #65736A | #829188 | Disabled content; still readable against raised surfaces |
 | accent | #176B4A | #7BD5A6 | Primary action, selected state |
 | accent-contrast | #FFFFFF | #0C2117 | Text on accent |
 | success | #18794E | #75D6A0 | Confirmed / healthy |
