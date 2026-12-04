@@ -86,6 +86,14 @@ object BusyBeeSpace {
     val screenGutter = 20.dp
 }
 
+object BusyBeeLayout {
+    val contentMaxWidth = 880.dp
+}
+
+object BusyBeeElevation {
+    val none = 0.dp
+}
+
 object BusyBeeShape {
     val control = RoundedCornerShape(8.dp)
     val card = RoundedCornerShape(12.dp)
