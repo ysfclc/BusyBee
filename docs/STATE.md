@@ -44,6 +44,14 @@ App Observer's Capture 0.6.0 and intelligence-reset lines remain separate resear
 
 Until these are performed on the target phone, label the build **CI-verified, device acceptance pending**, not fully device-verified or product-complete.
 
+
+## Startup recovery PR #30 — idempotent v1 upgrade hardening (2026-11-30)
+
+The open startup-recovery PR branch now treats the version-1-to-version-3 driver_items upgrade as idempotent. Before adding the v2 recurrence and completed_at columns, it checks each column independently. This covers an interrupted or experimental schema state in which one column exists while SQLite user_version still reports 1; the existing value is retained and only the missing column is added.
+
+A Robolectric regression fixture creates that partial v1 schema, inserts an existing insurance record, opens it through DriverCommandStore, and verifies the row and existing recurrence value survive while the missing completion timestamp is added as NULL.
+
+**Verification — GitHub Actions #631:** passed on source commit d4866fba721c393195a9b943513e98aac28aca7c. Rust workspace tests (4 passed), Rust Android native-library build, Android testDebugUnitTest, the owned-app plaintext observer test/build, signed release APK assembly, apksigner verification, checksum/provenance generation and PR artifact upload all succeeded. The release signer SHA-256 is f81db0b63d9948c645aaeb0ec01960cf4da0c3ef0d4c37e649b950e49fa84864, matching mainline build #627. Artifact: busybee-pr-30-631 (ID 15375367872); APK SHA-256 4e3ff71ad7f4ca3eed0861556c630793eea85f9419bb64922d39083430296800; package com.ysfclc.busybee.drivercommandcentre; version 0.1.631 (versionCode 631). The APK is a signed PR validation artifact, not a published GitHub Release. **Branch:** fix/startup-crash-recovery-2026-11-27 (PR #30; not merged). Physical-device migration, rollback and install-over-existing acceptance remain outstanding.
 ---
 
 # Historical engineering checkpoint — 2026-11-14 (superseded by the 2026-11-27 checkpoint below)
