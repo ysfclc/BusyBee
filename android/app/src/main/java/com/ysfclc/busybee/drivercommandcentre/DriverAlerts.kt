@@ -98,8 +98,9 @@ internal object DriverAlertManager {
                 "trip details", "ride details", "trip summary", "ride summary",
                 "przejazd zakończony", "ukończono kurs", "szczegóły przejazdu").any(text::contains) -> "TRIP"
             listOf("new trip request", "new ride request", "trip request", "ride request",
-                "new trip offer", "new ride offer", "offer", "request", "nowa oferta",
-                "nowy kurs", "zaakceptuj ofertę", "zaakceptuj kurs", "oferta przejazdu").any(text::contains) -> "OFFER"
+                "new trip offer", "new ride offer", "new offer", "offer details",
+                "offer received", "offer expires", "nowa oferta", "nowy kurs",
+                "zaakceptuj ofertę", "zaakceptuj kurs", "oferta przejazdu").any(text::contains) -> "OFFER"
             else -> "UPDATE"
         }
     }

@@ -131,8 +131,9 @@ object DriverScreenTextParser {
             listOf("trip in progress", "ride in progress", "active trip", "active ride",
                 "on trip", "on ride", "przejazd w toku", "kurs w trakcie").any(lower::contains) -> "TRIP"
             listOf("new trip offer", "new ride offer", "new trip request", "new ride request",
-                "trip request", "ride request", "offer", "request", "nowa oferta", "nowy kurs",
-                "zaakceptuj ofertę", "zaakceptuj kurs", "oferta przejazdu").any(lower::contains) -> "OFFER"
+                "trip request", "ride request", "new offer", "offer details", "offer received",
+                "offer expires", "nowa oferta", "nowy kurs", "zaakceptuj ofertę",
+                "zaakceptuj kurs", "oferta przejazdu").any(lower::contains) -> "OFFER"
             else -> "DRIVER SCREEN"
         }
 

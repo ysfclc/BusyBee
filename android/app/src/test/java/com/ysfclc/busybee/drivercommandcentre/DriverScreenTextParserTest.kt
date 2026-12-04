@@ -78,6 +78,18 @@ class DriverScreenTextParserTest {
     }
 
     @Test
+    fun anOfferOutcomeIsNotMisclassifiedAsANewOffer() {
+        val parsed = DriverScreenTextParser.parse(
+            platform = "Uber",
+            text = "Offer accepted\nThank you for driving\nFare 18.50 PLN",
+            capturedAt = 1_800_000_000_000L
+        )
+
+        assertNotNull(parsed)
+        assertEquals("DRIVER SCREEN", parsed?.screenType)
+    }
+
+    @Test
     fun explicitNewTripRequestRemainsAnOffer() {
         val parsed = DriverScreenTextParser.parse(
             platform = "Bolt",

@@ -33,6 +33,11 @@ class DriverAlertClassificationTest {
     }
 
     @Test
+    fun offerOutcomeNotificationIsNotANewOffer() {
+        assertEquals("UPDATE", DriverAlertManager.classifyNotification("Offer accepted", "Your ride is confirmed"))
+    }
+
+    @Test
     fun explicitNewRideRequestRemainsAnOffer() {
         assertEquals("OFFER", DriverAlertManager.classifyNotification("New ride request", "Pickup in 2 min"))
     }
