@@ -272,7 +272,8 @@ fun WorkScreen(
                         ActivityFilter.TRIPS -> item is WorkActivity.Record && item.value.type.lowercase(Locale.ROOT) in TRIP_TYPES
                         ActivityFilter.PAYOUTS -> item is WorkActivity.Record && item.value.type.equals("payout", true)
                         ActivityFilter.ADJUSTMENTS -> item is WorkActivity.Record && item.value.type.equals("adjustment", true)
-                        ActivityFilter.OBSERVATIONS -> item is WorkActivity.Observation
+                        ActivityFilter.OBSERVATIONS -> item is WorkActivity.Observation ||
+                            (item is WorkActivity.Record && item.value.type.equals("observation", true))
                         ActivityFilter.NOTIFICATIONS -> item is WorkActivity.Notice
                     }
                     val text = when (item) {
