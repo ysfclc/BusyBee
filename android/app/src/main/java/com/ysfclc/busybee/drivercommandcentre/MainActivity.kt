@@ -1590,8 +1590,8 @@ class MainActivity : AppCompatActivity() {
                     val reviewedFees=parsed(fees,"Fees")
                     val reviewedBonus=parsed(bonus,"Bonus")
                     val reviewedCurrency=currency.text.toString().trim().uppercase(Locale.ROOT)
-                    require(reviewedCurrency.isBlank() || reviewedCurrency.matches(Regex("[A-Z]{3}"))) {
-                        "Currency must be a three-letter ISO code."
+                    require(reviewedCurrency.isBlank() || isIso4217CurrencyCode(reviewedCurrency)) {
+                        "Currency must be a valid ISO-4217 code."
                     }
                     require(selectedType == "observation" || listOf(reviewedGross,reviewedFees,reviewedBonus).all { it == null } || reviewedCurrency.isNotBlank()) {
                         "Enter the currency for the financial values, or clear those values if the currency is unknown."
