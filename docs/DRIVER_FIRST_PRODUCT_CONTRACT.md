@@ -59,6 +59,7 @@ A working driver opens BusyBee to understand what needs attention now, decide wh
 - User corrections create an auditable revision/change record; original evidence remains unchanged.
 - Money always carries ISO-4217 currency. Do not mix currencies in totals. Missing gross, fees, bonus or currency remains null/unknown.
 - **Legacy storage compatibility:** the existing `records.currency` column is `NOT NULL`. Until a deliberate schema migration, the review path persists unknown currency as an empty-string sentinel; the UI renders it as unknown, and it is never rewritten to PLN. The normalized target schema remains nullable currency.
+- The current `DriverOffer` store has no currency field and its non-null bonus defaults to `0`; Work displays currency as unknown and treats a stored zero bonus as unconfirmed/not recorded. A future schema change must distinguish an explicit zero from a missing bonus.
 - Distances are kilometres internally; durations are minutes; timestamps are epoch milliseconds/ISO-8601 at boundaries.
 - An offer's fare is not a completed trip's gross. A payout is not a trip. A notification is not an event until classified and reviewed.
 
