@@ -349,8 +349,12 @@ class DriverMirrorStore(context: Context) :
         require(parseConfidence == null || (parseConfidence.isFinite() && parseConfidence in 0.0..1.0)) {
             "Parser confidence must be between 0 and 1"
         }
-        val safeCurrency = currency.trim().uppercase(Locale.ROOT).ifBlank { "PLN" }
-        require(safeCurrency.matches(Regex("[A-Z]{3}"))) { "Use a three-letter currency code" }
+        // An empty value is the legacy schema's explicit "currency unknown" sentinel.
+        // Never silently turn an unlabelled amount into PLN.
+        val safeCurrency = currency.trim().uppercase(Locale.ROOT)
+        require(safeCurrency.isBlank() || safeCurrency.matches(Regex("[A-Z]{3}"))) {
+            "Use a three-letter currency code or leave it blank when unknown"
+        }
         val raw = visibleText.take(5000)
         val safePickup = pickup?.trim()?.take(180)?.takeIf { it.isNotBlank() }
         val safeDropoff = dropoff?.trim()?.take(180)?.takeIf { it.isNotBlank() }
