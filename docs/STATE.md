@@ -2,6 +2,16 @@
 
 The 2026-11-27 checkpoint below was accurate when written, but its `Main branch` field has since become stale. Four documentation-only commits advanced `main`; the main HEAD observed immediately before this correction was `8e519d82dea10feea9a9fdf808a476f5d2e9ff61`. No application-source changes occurred in those commits. The release source revision and signed build #627 remain the last documented production artifact. This correction does not change application code or claim physical-device acceptance.
 
+## Additional storage inventory correction — 2026-12-04
+
+The checkpoint's "two SQLite stores" summary omitted the existing native observation/review queue database. Current `main` has **three** SQLiteOpenHelper databases:
+
+1. `busybee_driver_mirror.db` — imported records, raw evidence, and provider events.
+2. `busybee_command_centre.db` — offers, notices, driver items, road reports, settings, and selected WhatsApp-group records.
+3. `busybee_native_app_capture.db` — raw native UI/OCR observations awaiting driver review.
+
+The third database already exists on `main`; it is not introduced by PR #29. PR #29 proposes `busybee_driver_activity.db`, which would be a fourth database if merged unchanged. Any consolidation proposal must explicitly account for all three existing stores, including observation retention, migration, backup, rollback, and recovery. No database or application code changed in this correction.
+
 ---
 
 # Current engineering checkpoint — 2026-11-27 (mainline consolidation)
