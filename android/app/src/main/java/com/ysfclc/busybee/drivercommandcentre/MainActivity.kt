@@ -476,15 +476,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildWorkScreen():View {
         val captureStore=DriverAppCaptureStore(this)
+        val offersResult=runCatching { commands.offers() }
+        val observationsResult=runCatching { captureStore.recent(50) }
+        val noticesResult=runCatching { commands.notices(20) }
+        val historyResult=runCatching { mirror.recent(100) }
+        val failures=listOf(
+            "offers" to offersResult.exceptionOrNull(),
+            "captured observations" to observationsResult.exceptionOrNull(),
+            "notifications" to noticesResult.exceptionOrNull(),
+            "saved records" to historyResult.exceptionOrNull()
+        ).filter { it.second != null }.map { it.first }
         return ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 BusyBeeTheme {
                     WorkScreen(
-                        offers=commands.offers(),
-                        observations=captureStore.recent(50),
-                        notices=commands.notices(20),
-                        history=mirror.recent(100),
+                        offers=offersResult.getOrDefault(emptyList()),
+                        observations=observationsResult.getOrDefault(emptyList()),
+                        notices=noticesResult.getOrDefault(emptyList()),
+                        history=historyResult.getOrDefault(emptyList()),
+                        loadError=failures.takeIf { it.isNotEmpty() }?.joinToString(),
+                        onRetry={ showTab("WORK") },
                         onOpenOffer={ platform -> openPlatform(platform) },
                         onSkipOffer={ id -> commands.updateOfferStatus(id,"skipped");showTab("WORK") },
                         onReviewObservation={ observation -> reviewNativeObservation(observation) },
