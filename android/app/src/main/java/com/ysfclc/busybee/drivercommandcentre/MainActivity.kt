@@ -1368,34 +1368,11 @@ class MainActivity : AppCompatActivity() {
         root.addView(kpis)
         root.addView(label("PLATFORMS  ·  ${summary.platforms.joinToString().ifBlank{"No reviewed platforms yet"}}  ·  ${summary.imports} legacy imports",9f,MUTED,false).apply{setPadding(dp(3),dp(10),dp(3),dp(4))})
 
-        val captureStore=DriverAppCaptureStore(this)
-        val observations=captureStore.recent(20)
-        root.addView(section("REVIEW INBOX","Native app observations are suggestions, not earnings, until you confirm them"))
-        if(observations.isEmpty()) {
-            root.addView(card().apply {
-                addView(label("Nothing waiting for review",13f,WHITE,true))
-                addView(label("Start a user-consented session from Offers, select the driver-app window in Android, and open trip or earnings details.",10f,MUTED,false).apply{setPadding(0,dp(4),0,0)})
-                addView(action("OPEN OFFER DESK",false){showTab("OFFERS")}.apply{setPadding(0,dp(7),0,dp(7))})
-            })
-        } else observations.forEach { observation ->
-            root.addView(card().apply {
-                val heading=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-                heading.addView(label(observation.platform.uppercase()+" · "+observation.screenType,10f,MINT,true))
-                heading.addView(View(this@MainActivity),LinearLayout.LayoutParams(0,1,1f))
-                heading.addView(label(dateTime(observation.capturedAt),9f,MUTED,false))
-                addView(heading)
-                addView(label(if(observation.sourceType=="ACCESSIBILITY_UI")"LIVE UI LISTENER" else "MANUAL SCREEN OCR",8f,AMBER,true).apply{setPadding(0,dp(3),0,dp(2))})
-                addView(label(observation.visibleText.take(180),10f,WHITE,false).apply{setPadding(0,dp(3),0,dp(5));maxLines=3})
-                val routeText=listOfNotNull(observation.pickup,observation.dropoff).joinToString(" → ")
-                if(routeText.isNotBlank()) addView(label(routeText,9f,WHITE,true).apply{setPadding(0,dp(2),0,dp(4))})
-                addView(label("Parser confidence · "+String.format(Locale.US,"%.0f%%",observation.parseConfidence*100)+" · heuristic, not a financial guarantee",8f,AMBER,false).apply{setPadding(0,dp(2),0,dp(3))})
-                addView(label("Detected "+money(observation.detectedAmount)+"  ·  "+(observation.distanceKm?.let{"%.1f km".format(Locale.US,it)}?:"distance unknown")+"  ·  "+(observation.durationMinutes?.let{"%.0f min".format(Locale.US,it)}?:"time unknown"),9f,MUTED,false))
-                val actions=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                actions.addView(action("REVIEW & SAVE",true){reviewNativeObservation(observation)},LinearLayout.LayoutParams(0,dp(38),1f))
-                actions.addView(action("DISCARD",false){captureStore.delete(observation.id);showTab("EARNINGS")},LinearLayout.LayoutParams(dp(88),dp(38)).apply{marginStart=dp(7)})
-                addView(actions.apply{setPadding(0,dp(8),0,0)})
-            })
-        }
+        root.addView(card().apply {
+            addView(label("REVIEW QUEUE LIVES IN WORK",10f,MINT,true))
+            addView(label("Captured driver-app evidence stays out of earnings until you review and explicitly classify it.",10f,MUTED,false).apply{setPadding(0,dp(5),0,dp(8))})
+            addView(action("OPEN WORK",true){showTab("WORK")}.apply{setPadding(0,dp(4),0,dp(4))})
+        })
 
         val expenses=commands.totalAmount("Expense",true)
         root.addView(section("VEHICLE ECONOMICS","Keep trip earnings separate from real operating costs"))
