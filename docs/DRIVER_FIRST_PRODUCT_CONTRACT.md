@@ -58,6 +58,7 @@ A working driver opens BusyBee to understand what needs attention now, decide wh
 - Duplicate detection uses source fingerprint plus provider/external identity where available. A duplicate is shown as already captured; it is not silently overwritten.
 - User corrections create an auditable revision/change record; original evidence remains unchanged.
 - Money always carries ISO-4217 currency. Do not mix currencies in totals. Missing gross, fees, bonus or currency remains null/unknown.
+- **Legacy storage compatibility:** the existing `records.currency` column is `NOT NULL`. Until a deliberate schema migration, the review path persists unknown currency as an empty-string sentinel; the UI renders it as unknown, and it is never rewritten to PLN. The normalized target schema remains nullable currency.
 - Distances are kilometres internally; durations are minutes; timestamps are epoch milliseconds/ISO-8601 at boundaries.
 - An offer's fare is not a completed trip's gross. A payout is not a trip. A notification is not an event until classified and reviewed.
 
@@ -286,7 +287,7 @@ Capture setup is not a primary destination and never lives inside the offer inbo
 
 **What Work states are now implemented?** Inbox / Trips / Activity are separate. Search and type/status filters are present; offers show fare and bonus independently and explicitly disclose that the current offer store has no currency field. Older offers are labelled by capture age, never called expired. Destructive evidence deletion and marking an offer skipped require confirmation. Activity and trip records expose source evidence on demand. A partial store-read failure is visible with a retry action rather than being presented as an empty inbox.
 
-**What is not yet verified?** The Work screen has not passed a Gradle build on the latest head, screenshot review at 320/360/600/840/1024dp, font-scaling review, TalkBack, offline/device testing, or installation/update with existing user data on Android 14. Money and You remain legacy View screens. No screenshot, target-device acceptance, APK, or release pass is claimed.
+**What is not yet verified?** The Work screen has not passed a Gradle build on the latest head, screenshot review at 320/360/600/840/1024dp, font-scaling review, TalkBack, offline/device testing, or installation/update with existing user data on Android 14. The review dialog, Money and You still use legacy View implementations and need their own token/accessibility pass. No screenshot, target-device acceptance, APK, or release pass is claimed.
 
 ## 8. Alignment and implementation status
 
