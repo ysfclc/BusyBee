@@ -63,6 +63,61 @@ class DriverMirrorStoreTest {
     }
 
     @Test
+    fun reviewedObservationDoesNotInferPlnWhenCurrencyIsUnknown() {
+        val store = newStore()
+        try {
+            val id = store.saveReviewedNativeObservation(
+                platform = "Uber",
+                recordType = "observation",
+                capturedAt = 1_796_000_000_000L,
+                visibleText = "Driver app screen with no verified event type",
+                gross = 18.50,
+                fees = null,
+                bonus = null,
+                distanceKm = null,
+                durationMinutes = null,
+                currency = ""
+            )
+
+            val record = store.recent(10).single { it.id == id }
+            assertEquals("observation", record.type)
+            assertEquals("", record.currency)
+            assertEquals(18.50, record.gross!!, 0.001)
+            assertTrue(record.raw.contains("no verified event type"))
+            assertTrue(store.evidencePreview(10).any { it.contains("no verified event type") })
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun reviewedRecordRejectsMalformedCurrencyInsteadOfNormalizingIt() {
+        val store = newStore()
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                store.saveReviewedNativeObservation(
+                    platform = "Bolt",
+                    recordType = "trip",
+                    capturedAt = 1_796_000_000_000L,
+                    visibleText = "Driver reviewed trip",
+                    gross = 12.0,
+                    fees = null,
+                    bonus = null,
+                    distanceKm = null,
+                    durationMinutes = null,
+                    currency = "PLN1"
+                )
+            }
+            assertEquals(0, store.summary().records)
+            assertTrue(store.evidencePreview(10).isEmpty())
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun rollsBackImportBatchAndEvidenceWhenARowFailsMidTransaction() {
         val store = newStore()
         try {
