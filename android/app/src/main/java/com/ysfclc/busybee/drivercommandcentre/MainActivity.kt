@@ -522,10 +522,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMainMenu() {
-        val tabs=arrayOf("OFFERS","EARNINGS","DRIVER HUB","SOURCES")
+        val tabs=arrayOf("Drive","Work","Money","You")
         AlertDialog.Builder(this)
             .setTitle("BusyBee")
-            .setItems(tabs) { _, index -> showTab(tabs[index]) }
+            .setItems(tabs) { _, index -> showTab(tabs[index].uppercase(Locale.ROOT)) }
             .show()
     }
 
