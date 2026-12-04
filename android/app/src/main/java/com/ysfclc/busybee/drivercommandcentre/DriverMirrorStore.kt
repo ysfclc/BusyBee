@@ -35,6 +35,15 @@ data class DriverFinancialRow(
     val bonus: Double?
 )
 
+internal fun isIso4217CurrencyCode(value: String): Boolean {
+    if (value.length != 3 || value != value.uppercase(Locale.ROOT) || value == "XXX") return false
+    return try {
+        java.util.Currency.getInstance(value).currencyCode == value
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+}
+
 data class DriverFinancialTotals(
     val gross: Double?,
     val fees: Double?,
@@ -277,7 +286,7 @@ class DriverMirrorStore(context: Context) :
                 val platform = row["platform"].orEmpty().trim().ifBlank { "Unknown" }
                 val type = row["record_type"].orEmpty().trim().lowercase(Locale.ROOT).ifBlank { "unknown" }
                 val currency = row["currency"].orEmpty().trim().uppercase(Locale.ROOT)
-                require(currency.isBlank() || currency.matches(Regex("[A-Z]{3}"))) {
+                require(currency.isBlank() || isIso4217CurrencyCode(currency)) {
                     "Import row ${rowIndex + 1}: currency must be a three-letter ISO code or blank when unknown"
                 }
                 val raw = row.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" }
@@ -356,7 +365,7 @@ class DriverMirrorStore(context: Context) :
         // An empty value is the legacy schema's explicit "currency unknown" sentinel.
         // Never silently turn an unlabelled amount into PLN.
         val safeCurrency = currency.trim().uppercase(Locale.ROOT)
-        require(safeCurrency.isBlank() || safeCurrency.matches(Regex("[A-Z]{3}"))) {
+        require(safeCurrency.isBlank() || isIso4217CurrencyCode(safeCurrency)) {
             "Use a three-letter currency code or leave it blank when unknown"
         }
         val raw = visibleText.take(5000)
