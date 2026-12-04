@@ -357,7 +357,7 @@ private fun WorkTab(label: String, count: Int, selected: Boolean, modifier: Modi
 @Composable
 private fun ColumnScope.WorkListFrame(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     LazyColumn(
-        modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 880.dp).align(Alignment.CenterHorizontally),
+        modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = BusyBeeLayout.contentMaxWidth).align(Alignment.CenterHorizontally),
         contentPadding = PaddingValues(
             start = BusyBeeSpace.screenGutter,
             end = BusyBeeSpace.screenGutter,
@@ -683,7 +683,7 @@ private fun WorkCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = BusyBeeShape.largeCard,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceRaised),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = BusyBeeElevation.none)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(BusyBeeSpace.x4), content = content)
     }
