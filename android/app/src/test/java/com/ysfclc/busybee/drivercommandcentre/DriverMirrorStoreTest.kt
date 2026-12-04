@@ -63,6 +63,53 @@ class DriverMirrorStoreTest {
     }
 
     @Test
+    fun csvImportWithoutCurrencyRemainsUnknownAndIsExcludedFromPlnEarnings() {
+        val store = newStore()
+        try {
+            val row = mapOf(
+                "platform" to "Uber",
+                "record_type" to "completed_trip",
+                "gross" to "25.00",
+                "fees" to "3.00",
+                "bonus" to "1.00"
+            )
+            assertEquals(1 to 1, store.importRows("missing-currency.csv", listOf(row)))
+
+            val record = store.recent(10).single()
+            assertEquals("", record.currency)
+            assertEquals(1, store.summary().trips)
+            assertEquals(null, store.summary().gross)
+            assertEquals(null, store.summary().knownNet)
+            assertEquals(0, store.summary().nonPlnRecords)
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun csvImportRejectsMalformedCurrencyAndRollsBackEvidenceAndImport() {
+        val store = newStore()
+        try {
+            val row = mapOf(
+                "platform" to "Bolt",
+                "record_type" to "completed_trip",
+                "gross" to "25.00",
+                "currency" to "PLN1"
+            )
+            assertThrows(IllegalArgumentException::class.java) {
+                store.importRows("bad-currency.csv", listOf(row))
+            }
+            assertEquals(0, store.summary().records)
+            assertEquals(0, store.summary().imports)
+            assertTrue(store.evidencePreview(10).isEmpty())
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun reviewedObservationDoesNotInferPlnWhenCurrencyIsUnknown() {
         val store = newStore()
         try {
