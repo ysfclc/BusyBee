@@ -1665,9 +1665,53 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun buildCaptureSettingsCard():View {
+        val captureStore=DriverAppCaptureStore(this)
+        val waiting=captureStore.recent(100).size
+        val liveEnabled=isDriverAppLiveListenerEnabled()
+        val notificationsEnabled=notificationAccessEnabled()
+        return card().apply {
+            addView(label("CAPTURE & SOURCE STATUS",10f,MINT,true))
+            addView(label(
+                when {
+                    liveEnabled -> "Live screen reading is enabled"
+                    else -> "Live screen reading is not enabled"
+                },
+                15f,WHITE,true
+            ).apply { setPadding(0,dp(6),0,dp(3)) })
+            addView(label(
+                (if(notificationsEnabled) "Driver notifications connected" else "Driver notifications not connected")+
+                    "  ·  "+waiting+" item"+if(waiting==1) " waiting for review" else "s waiting for review",
+                11f,MUTED,false
+            ).apply { setPadding(0,dp(2),0,dp(10)) })
+            addView(action(if(liveEnabled) "Manage screen reading" else "Set up screen reading",true) {
+                openLiveListenerSettings()
+            },LinearLayout.LayoutParams(-1,dp(48)))
+            addView(action(if(notificationsEnabled) "Notification access settings" else "Connect driver notifications",false) {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }.apply { setPadding(0,dp(8),0,dp(8)) })
+            val actions=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+            actions.addView(action("Start one-time screen read",false) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Choose driver app")
+                    .setItems(arrayOf("Uber Driver","Bolt Driver")) { _, index ->
+                        launchDriverScreenCapture(if(index==0) "Uber" else "Bolt")
+                    }
+                    .show()
+            },LinearLayout.LayoutParams(0,dp(44),1f))
+            actions.addView(action("Stop",false) { stopDriverScreenCapture() },
+                LinearLayout.LayoutParams(dp(78),dp(44)).apply { marginStart=dp(7) })
+            addView(actions.apply { setPadding(0,dp(5),0,dp(4)) })
+            addView(action("Open review inbox",false) { showTab("WORK") }.apply {
+                setPadding(0,dp(8),0,dp(8))
+            })
+        }
+    }
+
     private fun buildDriverHubScreen():View{
         val root=columnScroll()
-        root.addView(section("DRIVER HUB","Vehicle, documents, payments and the driver groups you choose to follow."))
+        root.addView(section("YOU","Your vehicle, setup, documents and driver essentials."))
+        root.addView(buildCaptureSettingsCard())
         root.addView(buildVehicleCard())
 
         val quick=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
