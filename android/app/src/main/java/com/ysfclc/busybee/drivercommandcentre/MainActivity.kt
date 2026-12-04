@@ -1568,11 +1568,14 @@ class MainActivity : AppCompatActivity() {
         form.addView(label("Original on-device evidence",10f,MINT,true).apply { setPadding(0,dp(7),0,dp(4)) })
         form.addView(label(observation.visibleText,10f,MUTED,false).apply { maxLines=8 })
         val scroll=ScrollView(this).apply { addView(form) }
-        AlertDialog.Builder(this)
+        val dialog=AlertDialog.Builder(this)
             .setTitle("Review ${observation.platform} data")
             .setView(scroll)
             .setNegativeButton("Cancel",null)
-            .setPositiveButton("Confirm & save") { _,_ ->
+            .setPositiveButton("Confirm & save",null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 fun parsed(edit:EditText, fieldName:String):Double? {
                     val raw=edit.text.toString().trim()
                     if(raw.isBlank()) return null
@@ -1611,12 +1614,15 @@ class MainActivity : AppCompatActivity() {
                     )
                     DriverAppCaptureStore(this).delete(observation.id)
                     Toast.makeText(this,"Driver-reviewed record saved with original screen evidence.",Toast.LENGTH_LONG).show()
+                    dialog.dismiss()
                     showTab("WORK")
                 } catch(error:Exception) {
+                    // Keep the dialog and all edits open so the driver can correct this field.
                     Toast.makeText(this,error.message ?: "Record could not be saved",Toast.LENGTH_LONG).show()
                 }
             }
-            .show()
+        }
+        dialog.show()
     }
 
     private fun openWhatsAppGroup(group: WhatsAppGroupWatch) {
