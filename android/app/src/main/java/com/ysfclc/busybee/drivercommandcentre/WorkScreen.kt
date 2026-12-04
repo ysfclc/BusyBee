@@ -713,7 +713,7 @@ private fun routeLabel(pickup: String, destination: String): String =
     listOf(pickup.takeIf(String::isNotBlank), destination.takeIf(String::isNotBlank)).filterNotNull().joinToString("  →  ").ifBlank { "Route not recorded" }
 
 private fun currencyLabel(currency: String): String =
-    currency.takeIf { it.matches(Regex("[A-Z]{3}")) } ?: "Currency unknown"
+    currency.takeIf(::isIso4217CurrencyCode) ?: "Currency unknown"
 
 private fun moneyLabel(value: Double?, currency: String): String =
     value?.let { "${String.format(Locale.ROOT, "%.2f", it)} ${currencyLabel(currency)}" } ?: "unknown"
