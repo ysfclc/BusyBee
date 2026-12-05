@@ -294,3 +294,41 @@ Capture setup is not a primary destination and never lives inside the offer inbo
 ## 8. Alignment and implementation status
 
 The user approved the four-destination model (**Drive / Work / Money / You**) and the entity boundaries. Drive remains hosted by the existing MapLibre view; this increment changes Work only. Existing SQLite databases and their ownership remain intact, with no schema migration or fourth ledger introduced. The next acceptance gate is a green build/test on the latest branch head, followed by screenshot, accessibility, and existing-data device verification.
+
+## 9. Integration increment — Settings, app handoff and Drive places
+
+This increment consolidates existing capabilities; it does not claim new authority over third-party apps.
+
+### 9.1 Secondary destinations
+
+- The four primary destinations remain Drive, Work, Money and You.
+- Settings is a first-class secondary destination reachable from the global app header and the Drive map menu.
+- Data Sources is reachable from Settings and the Drive map menu. It exposes the existing source catalogue rather than leaving it as unreachable legacy code.
+- Settings is the home for app handoff, permission state, capture controls, local alert preference, map-layer preferences, vehicle profile and offer decision rules.
+
+### 9.2 Driver-app capability boundary
+
+- BusyBee can launch the installed Uber Driver and Bolt Driver apps through Android package launch intents.
+- The optional Accessibility service is read-only and package-filtered to the selected ride-driver packages. It does not tap, type, accept, decline, or modify another app.
+- Android notification-listener access is a separate optional permission and secondary evidence source.
+- MediaProjection OCR is a user-approved, one-session fallback. It must not be described as continuous app control.
+- The user revokes Accessibility and notification access in Android Settings. BusyBee cannot silently toggle those Android permissions.
+- No provider API connection is implied. Provider API access remains unavailable unless the relevant provider grants authorised access.
+
+### 9.3 Drive place layers
+
+- OpenStreetMap/Overpass lookup includes fuel, parking, EV charging, food and drink, healthcare, toilets, named/addressed buildings and mapped entrances.
+- Each mapped place retains its OSM-derived category and optional source tags such as opening hours, fee and wheelchair access. Missing tags remain missing; opening status is not inferred.
+- The visible layer selection is stored in app preferences and is applied when markers are rendered.
+- POIs are shown at a lower zoom threshold than detailed buildings/entrances, are distance-sorted around the current map centre, and are capped to reduce marker clutter.
+- Roadworks/hazards and driver reports remain separate overlays. OSM geometry is not live traffic speed or guaranteed current closure information.
+- This is a more useful nearby-place layer, not a replacement for a full navigation-grade map. Search quality, route guidance, POI ranking, marker density, loading/error states and real-device legibility remain acceptance work.
+
+### 9.4 Acceptance still required
+
+- Verify Settings and Data Sources navigation from both the app header and map menu.
+- Verify installed/missing Uber and Bolt handoff, Android permission flows, one-session capture start/stop, and alert toggling on Android 14.
+- Verify each POI category from a deterministic parser fixture and confirm layer preferences survive process restart.
+- Inspect map marker density and legibility at multiple zoom levels, including dense city-centre areas and low-data/offline failure.
+- Review 320/360/600/840/1024dp layouts, font scaling and TalkBack before considering the next APK a release candidate.
+
