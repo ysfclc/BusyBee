@@ -159,6 +159,9 @@ class MainActivity : AppCompatActivity() {
     private var mapSearchPanel:LinearLayout?=null
     private var mapSearchResults:LinearLayout?=null
     private var mapSearchTitle:TextView?=null
+    private var mapAlertSummary:TextView?=null
+    private var latestNavigationAlert:NavigationAlertSignal?=null
+    private var lastMapAlertRefreshAt=0L
     private var weatherSummary="Weather feed not checked"
     private var weatherText:TextView?=null
     private var pendingCapturePlatform = "Uber"
@@ -888,6 +891,20 @@ class MainActivity : AppCompatActivity() {
             visibility=View.VISIBLE
         }
         bottom.addView(routeSummary)
+        mapAlertSummary=label("",9f,AMBER,true).apply {
+            setPadding(dp(1),dp(4),dp(1),dp(3))
+            visibility=View.GONE
+            setOnClickListener {
+                latestNavigationAlert?.let { signal ->
+                    showMapSearchMessage(
+                        "SOURCE ALERT · " + signal.source.uppercase(Locale.ROOT),
+                        signal.headline + "\n" + signal.evidence +
+                            "\n\nNo coordinates were exposed by this notification, so BusyBee does not place a map pin."
+                    )
+                }
+            }
+        }
+        bottom.addView(mapAlertSummary)
         navigationStatus=label("GPS  ·  NAVIGATION OFF",9f,AMBER,true).apply {
             setPadding(dp(1),0,0,dp(4))
             maxLines=1
@@ -1201,8 +1218,40 @@ class MainActivity : AppCompatActivity() {
         runCatching { textToSpeech?.speak(message,TextToSpeech.QUEUE_FLUSH,null,"busybee-nav-${System.currentTimeMillis()}") }
     }
 
+    private fun refreshMapNavigationAlert(force:Boolean=false) {
+        val now=System.currentTimeMillis()
+        if(!force && now-lastMapAlertRefreshAt<2_000L) return
+        lastMapAlertRefreshAt=now
+        val latest=commands.notices(100).asSequence()
+            .mapNotNull { notice ->
+                NavigationAlertClassifier.classify(
+                    sourceLabel=notice.platform,
+                    title=notice.title,
+                    body=notice.body,
+                    observedAt=notice.capturedAt
+                )
+            }
+            .filter { NavigationAlertClassifier.isFresh(it,now) }
+            .maxByOrNull { it.observedAt }
+        latestNavigationAlert=latest
+        val summary=mapAlertSummary ?: return
+        if(latest==null) {
+            summary.visibility=View.GONE
+            return
+        }
+        val ageSeconds=((now-latest.observedAt)/1000L).coerceAtLeast(0L)
+        val ageLabel=when {
+            ageSeconds<60L -> "just now"
+            ageSeconds<3600L -> (ageSeconds/60L).toString()+" min ago"
+            else -> (ageSeconds/3600L).toString()+" h ago"
+        }
+        summary.text="⚠ " + latest.headline + " · " + ageLabel
+        summary.visibility=View.VISIBLE
+    }
+
     private fun updateDriverLocation(location:Location) {
         lastLocation=location
+        refreshMapNavigationAlert()
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
         val point=LatLng(location.latitude,location.longitude)
         mapStatus?.text=if(navigating)"● NAVIGATION GPS ACTIVE" else "● LOCATION LIVE"
@@ -2631,6 +2680,7 @@ class MainActivity : AppCompatActivity() {
         appearanceHandler.removeCallbacks(appearanceTick)
         appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
         mapView.onResume()
+        refreshMapNavigationAlert(force=true)
         if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
         if(::locationManager.isInitialized) {
             // Apply only a fresh fix if a callback arrived after onPause() removed updates.
