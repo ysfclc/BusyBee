@@ -70,8 +70,8 @@ internal object MapPlaceLookup {
             ");out center tags;"
     }
 
-    fun fetch(latitude: Double, longitude: Double): List<MapPlaceFeature> {
-        val body = "data=" + java.net.URLEncoder.encode(query(latitude, longitude), "UTF-8")
+    fun fetch(latitude: Double, longitude: Double, radiusMeters: Int = 900): List<MapPlaceFeature> {
+        val body = "data=" + java.net.URLEncoder.encode(query(latitude, longitude, radiusMeters), "UTF-8")
         val endpoints = listOf(
             "https://overpass-api.de/api/interpreter",
             "https://overpass.kumi.systems/api/interpreter"
