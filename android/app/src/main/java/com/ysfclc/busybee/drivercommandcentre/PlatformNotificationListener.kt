@@ -73,7 +73,7 @@ class PlatformNotificationListener : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\\n")
+        ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n")
         if (title.isBlank() && body.isBlank()) return
 
         val appLabel = ConnectedAppCatalog.labelFor(applicationContext, packageName)
