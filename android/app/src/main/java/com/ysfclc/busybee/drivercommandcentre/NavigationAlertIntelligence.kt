@@ -18,8 +18,7 @@ data class NavigationAlertSignal(
     val headline: String,
     val evidence: String,
     val observedAt: Long,
-    val aheadHint: Boolean,
-    val confidence: Double
+    val aheadHint: Boolean
 )
 
 /**
@@ -47,7 +46,8 @@ object NavigationAlertClassifier {
         val text = evidence.lowercase(Locale.ROOT)
 
         val kind = when {
-            "police" in text || "speed trap" in text -> NavigationAlertKind.POLICE_REPORTED
+            (("police" in text) && "police station" !in text && "police department" !in text) ||
+                "speed trap" in text -> NavigationAlertKind.POLICE_REPORTED
             "speed camera" in text || "camera ahead" in text -> NavigationAlertKind.SPEED_CAMERA_REPORTED
             "accident" in text || "crash" in text || "collision" in text -> NavigationAlertKind.CRASH_REPORTED
             "road closed" in text || "road closure" in text || "closed road" in text -> NavigationAlertKind.ROAD_CLOSURE_REPORTED
@@ -64,8 +64,7 @@ object NavigationAlertClassifier {
             headline = headline,
             evidence = evidence,
             observedAt = observedAt,
-            aheadHint = ahead,
-            confidence = 0.65
+            aheadHint = ahead
         )
     }
 
