@@ -43,9 +43,24 @@ object ConnectedAppCatalog {
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }.thenBy { it.packageName })
     }
 
-    fun labelFor(context: Context, packageName: String): String =
-        installedLaunchableApps(context).firstOrNull { it.packageName == packageName }?.label
-            ?: packageName
+    @Suppress("DEPRECATION")
+    fun labelFor(context: Context, packageName: String): String {
+        val packageManager = context.packageManager
+        val applicationInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                packageManager.getApplicationInfo(
+                    packageName,
+                    PackageManager.ApplicationInfoFlags.of(0L)
+                )
+            } else {
+                packageManager.getApplicationInfo(packageName, 0)
+            }
+        }.getOrNull() ?: return packageName
+        return runCatching { packageManager.getApplicationLabel(applicationInfo).toString() }
+            .getOrDefault(packageName)
+            .trim()
+            .ifBlank { packageName }
+    }
 }
 
 /**
