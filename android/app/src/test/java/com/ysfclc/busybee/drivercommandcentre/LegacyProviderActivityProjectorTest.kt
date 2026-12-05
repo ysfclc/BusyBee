@@ -21,6 +21,18 @@ class LegacyProviderActivityProjectorTest {
     }
 
     @Test
+    fun legacyCompletenessDropsFieldsOutsideTheRecordTypeContract() {
+        val candidate = setOf("pickup", "dropoff", "distanceKm", "durationMinutes", "gross", "fees", "bonus", "amount")
+        val payout = LegacyProviderEventPolicy.completeness(setOf("amount"), candidate)
+        assertEquals(setOf("amount"), payout.presentFields)
+        assertEquals(emptySet<String>(), payout.missingFields)
+
+        val unknown = LegacyProviderEventPolicy.completeness(setOf("sourceRecord"), candidate + "sourceRecord")
+        assertEquals(setOf("sourceRecord"), unknown.presentFields)
+        assertTrue(unknown.isComplete)
+    }
+
+    @Test
     fun offerUpdatesAreIdempotentButDifferentStatusesRemainDistinct() {
         assertEquals(LegacyProviderEventPolicy.offerDedupeKey(7L, "accepted"), LegacyProviderEventPolicy.offerDedupeKey(7L, " ACCEPTED "))
         assertNotEquals(LegacyProviderEventPolicy.offerDedupeKey(7L, "pending"), LegacyProviderEventPolicy.offerDedupeKey(7L, "accepted"))
