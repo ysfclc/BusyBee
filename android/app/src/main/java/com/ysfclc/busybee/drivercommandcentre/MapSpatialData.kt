@@ -250,7 +250,8 @@ internal object VehicleMarkerMath {
         require(cameraBearingDegrees.isFinite())
         val heading = headingDegrees ?: 0.0
         require(heading.isFinite())
-        return ((heading - cameraBearingDegrees + 540.0) % 360.0)
+        val relative = heading - cameraBearingDegrees
+        return ((relative % 360.0) + 360.0) % 360.0
     }
 
     fun rotationBucket(rotationDegrees: Double, stepDegrees: Int = 5): Int {
