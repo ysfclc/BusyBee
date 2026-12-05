@@ -34,6 +34,7 @@ class NavigationAlertClassifierTest {
     fun ignoresUnselectedOrUnrelatedNotificationSources() {
         assertNull(NavigationAlertClassifier.classify("WhatsApp", "Police ahead", "", 10L))
         assertNull(NavigationAlertClassifier.classify("Waze", "Navigation started", "Drive safely", 10L))
+        assertNull(NavigationAlertClassifier.classify("Waze", "Police station nearby", "", 10L))
         assertNull(NavigationAlertClassifier.classify("Google Maps", "", "", 10L))
     }
 
