@@ -48,6 +48,41 @@ class DriverAppCaptureStoreTest {
     }
 
     @Test
+    fun upgradeMarksPreviouslyStoredFullDisplayOcrAsUnscoped() {
+        store.close()
+        context.deleteDatabase("busybee_native_app_capture.db")
+        val legacy = context.openOrCreateDatabase("busybee_native_app_capture.db", 0, null)
+        legacy.execSQL(
+            """CREATE TABLE observations(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL UNIQUE,
+                platform TEXT NOT NULL,
+                screen_type TEXT NOT NULL,
+                captured_at INTEGER NOT NULL,
+                visible_text TEXT NOT NULL,
+                detected_amount REAL,
+                distance_km REAL,
+                duration_minutes REAL,
+                source_type TEXT NOT NULL DEFAULT 'MEDIA_PROJECTION_OCR',
+                pickup TEXT,
+                dropoff TEXT,
+                parse_confidence REAL NOT NULL DEFAULT 0.0
+            )"""
+        )
+        legacy.execSQL(
+            """INSERT INTO observations(
+                fingerprint,platform,screen_type,captured_at,visible_text,source_type,parse_confidence
+            ) VALUES('legacy-fingerprint','Uber','offer',1800000000000,'Offer 42 PLN','MEDIA_PROJECTION_OCR',0.56)"""
+        )
+        legacy.version = 3
+        legacy.close()
+
+        store = DriverAppCaptureStore(context)
+        val observation = store.recent().single()
+        assertEquals("UNSCOPED_LEGACY_FULL_DISPLAY", observation.captureScope)
+    }
+
+    @Test
     fun manualOcrObservationKeepsItsSourceAndLowerHeuristicConfidence() {
         val parsed = DriverScreenTextParser.parse(
             platform = "Bolt",
