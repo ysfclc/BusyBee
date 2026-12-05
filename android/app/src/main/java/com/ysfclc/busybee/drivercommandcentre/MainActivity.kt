@@ -463,7 +463,7 @@ class MainActivity : AppCompatActivity() {
             "MAP" -> "DRIVE"
             "OFFERS" -> "WORK"
             "EARNINGS" -> "MONEY"
-            "DRIVER HUB", "SOURCES" -> "YOU"
+            "DRIVER HUB" -> "YOU"
             else -> tab
         }
         CrashDiagnostics.record(this,"tab:$destination")
@@ -488,6 +488,7 @@ class MainActivity : AppCompatActivity() {
             "MONEY" -> buildEarningsScreen()
             "YOU" -> buildDriverHubScreen()
             "SETTINGS" -> buildSettingsScreen()
+            "SOURCES" -> buildSourcesScreen()
             else -> buildDriverHubScreen()
         }
         screenHost.show(view)
@@ -527,7 +528,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMainMenu() {
-        val tabs=arrayOf("Drive","Work","Money","You","Settings")
+        val tabs=arrayOf("Drive","Work","Money","You","Settings","Sources")
         AlertDialog.Builder(this)
             .setTitle("BusyBee")
             .setItems(tabs) { _, index -> showTab(tabs[index].uppercase(Locale.ROOT)) }
@@ -577,6 +578,7 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(section("SOURCE ACCESS & CAPTURE","Review what BusyBee can read and revoke access in Android at any time."))
         root.addView(buildCaptureSettingsCard())
+        root.addView(action("OPEN DATA SOURCE CATALOGUE",false){showTab("SOURCES")}.apply { setPadding(0,dp(8),0,dp(8)) })
 
         root.addView(section("BUSYBEE ALERTS","Local alerts are separate from Android ride-app notification access."))
         val alertCard=card()
