@@ -109,6 +109,22 @@ class MapSpatialDataTest {
     }
 
     @Test
+    fun vehicleHeadingIgnoresStationaryBearingAndSmoothsAcrossNorth() {
+        assertEquals(350.0, VehicleMarkerMath.nextHeading(350.0, 0.2f, true, 10f)!!, 0.0001)
+        assertEquals(0.0, VehicleMarkerMath.nextHeading(350.0, 5.0f, true, 10f, smoothingWeight = 0.5)!!, 0.0001)
+        assertEquals(90.0, VehicleMarkerMath.nextHeading(null, 5.0f, true, 450f)!!, 0.0001)
+    }
+
+    @Test
+    fun vehicleMarkerRotationTracksHeadingRelativeToCamera() {
+        assertEquals(0.0, VehicleMarkerMath.screenRotation(0.0, 0.0), 0.0001)
+        assertEquals(0.0, VehicleMarkerMath.screenRotation(90.0, 90.0), 0.0001)
+        assertEquals(270.0, VehicleMarkerMath.screenRotation(0.0, 90.0), 0.0001)
+        assertEquals(0, VehicleMarkerMath.rotationBucket(359.0))
+        assertEquals(90, VehicleMarkerMath.rotationBucket(88.0))
+    }
+
+    @Test
     fun cameraTargetMovesForwardAlongBearing() {
         val origin = LatLng(50.0, 19.0)
         val north = NavigationCameraMath.aheadOf(origin, 0.0, 100.0)
