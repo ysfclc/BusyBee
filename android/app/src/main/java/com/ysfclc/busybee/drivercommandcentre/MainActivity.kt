@@ -303,7 +303,10 @@ class MainActivity : AppCompatActivity() {
         if(::screenHost.isInitialized) {
             if(selectedTab=="DRIVE") updateMapChromePalette() else showTab(selectedTab)
         }
-        if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+        if(map!=null) {
+            if(activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+            else renderMapPlaces(force=true)
+        }
     }
 
     private fun applySystemBars() {
@@ -1116,10 +1119,8 @@ class MainActivity : AppCompatActivity() {
     private fun install3DBuildings(style:Style) {
         val buildingColor=when(daylightPhase) {
             DaylightPhase.DAY -> Color.rgb(183,202,190)
-            DaylightPhase.DUSK -> Color.rgb(151,132,111)
-            // Lift building faces away from the Fiord night basemap so the city
-            // remains legible instead of collapsing into dark-on-dark blocks.
-            DaylightPhase.NIGHT -> Color.rgb(91,119,132)
+            // Dusk and night share the same bundled BusyBee Night style.
+            DaylightPhase.DUSK, DaylightPhase.NIGHT -> Color.rgb(91,119,132)
         }
         val existing=style.getLayer("building-3d") as? FillExtrusionLayer
         if(existing!=null) {
@@ -1195,7 +1196,7 @@ class MainActivity : AppCompatActivity() {
         val eligible=mapPlaces.filter { feature ->
             MapPlaceRenderPolicy.isVisible(feature.kind,zoom,selectedLayers)
         }.sortedBy { RoutePlanner.distanceMeters(center,it.point) }
-        val night=daylightPhase==DaylightPhase.NIGHT
+        val night=daylightPhase!=DaylightPhase.DAY
         val factory=IconFactory.getInstance(this)
         eligible.take(MapPlaceRenderPolicy.markerLimit(zoom)).forEach { feature ->
             val icon=factory.fromBitmap(MapIconArtwork.place(this,feature.kind,night))
