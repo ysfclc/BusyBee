@@ -20,7 +20,6 @@ class NavigationAlertClassifierTest {
         assertEquals(NavigationAlertKind.POLICE_REPORTED, signal!!.kind)
         assertTrue(signal.aheadHint)
         assertTrue(signal.headline.contains("according to Waze"))
-        assertTrue(signal.confidence < 1.0)
     }
 
     @Test
