@@ -93,6 +93,27 @@ The user must be able to:
 - Clear one app's stored observations without deleting unrelated work data.
 - Manage app-specific workflows and notification scopes.
 
+### 4.2 App Observer migration map
+
+The existing App Observer capture experiment is the implementation source for the generic foreground-app understanding path. Reuse its proven pieces instead of starting another observer:
+
+| Existing App Observer component | BusyBee destination |
+|---|---|
+| AppCatalog | ConnectedAppCatalog (already reused for installed launchable-app discovery) |
+| ObservationStore | BusyBee observation-session store, scoped to one explicitly selected package |
+| ObserverAccessibilityService | Merge its target-session logic into DriverAppAccessibilityService; do not make users enable two competing Accessibility services |
+| ObserverNotificationListener | Merge selected-session metadata/rule handling into PlatformNotificationListener, behind ConnectedAppStore gates |
+| ScreenUnderstandingService | Local on-device analysis adapter for selected-app screenshots |
+| MultimodalInference + ScreenSceneGraph | Shared screen-state and concept extraction core |
+| LocalLearningMemory | Per-package, local-only state/transition learning |
+| SemanticRuleStore | Per-app user-authored semantic/region permissions, visible in Connected Apps |
+| PcapdroidCaptureService + PcapdroidPacketParser | Optional network-metadata adapter, only when PCAPdroid is installed and the exact selected package filter is passed |
+| ObserverReport + ObserverSignals | BusyBee source health, evidence provenance and diagnostics |
+
+The capture experiment uses ML Kit Text Recognition and Image Labeling locally. Its Accessibility path records UI structure rather than node text; the screenshot pipeline performs ephemeral local OCR and image labelling, discards raw OCR strings, and retains selected machine inferences. Screenshots themselves are stored locally and may contain private visual content, so they require an explicit session, visible capture state, retention controls and a clear delete action. PCAPdroid is optional; the experiment passes the selected package to its app filter and stores allowlisted packet metadata only, not TLS payloads or raw PCAP.
+
+**Do not enable all-app continuous observation.** Keep notification adapters independently selectable per app, but allow only one explicit foreground UI-observation session at a time. System-surface screenshots remain a separate opt-in scope. The session stops when the user stops it or the target app disappears; it must never silently switch to another app.
+
 ### 4.2 Source adapters and capability reporting
 
 Every source is an adapter behind one internal contract. A provider may expose multiple adapters, and each adapter has its own permission and coverage:
