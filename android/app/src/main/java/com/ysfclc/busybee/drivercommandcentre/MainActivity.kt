@@ -30,6 +30,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.util.Log
@@ -37,6 +39,7 @@ import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -2133,7 +2136,9 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
         val watchedGroupCount=commands.whatsappGroups().count{it.trackingEnabled}
         root.addView(section("LIVE INTELLIGENCE","Real data sources, their permission state and what BusyBee can actually read."))
-        root.addView(section("CONNECTED APPS","Partial source coverage only · no provider API connection is implied"))
+        root.addView(section("INSTALLED APPS","Choose exactly which apps may contribute notification signals. Installed does not mean connected."))
+        root.addView(buildInstalledAppsManagerCard())
+        root.addView(section("RIDE APP DATA COVERAGE","Provider activity remains partial unless a documented API or verified adapter says otherwise."))
         val providerCard = card()
         providerCard.addView(label("UBER DRIVER · BOLT DRIVER", 11f, MINT, true))
         val capturedNotices = commands.notices(500)
