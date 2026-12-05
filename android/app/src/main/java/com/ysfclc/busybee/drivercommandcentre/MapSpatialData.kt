@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.RectF
 import org.json.JSONObject
@@ -228,8 +229,41 @@ internal object NavigationCameraMath {
 }
 
 /** Small, legible native marker artwork; the vehicle points to the top of the screen. */
+internal object VehicleMarkerMath {
+    fun nextHeading(
+        previousDegrees: Double?,
+        speedMetersPerSecond: Float,
+        hasBearing: Boolean,
+        bearingDegrees: Float,
+        minimumMovingSpeed: Float = 1.0f,
+        smoothingWeight: Double = 0.34
+    ): Double? {
+        if (!hasBearing || !bearingDegrees.isFinite() || !speedMetersPerSecond.isFinite() ||
+            speedMetersPerSecond < minimumMovingSpeed
+        ) return previousDegrees
+        val target = ((bearingDegrees.toDouble() % 360.0) + 360.0) % 360.0
+        return previousDegrees?.let { NavigationCameraMath.smoothBearing(it, target, smoothingWeight) } ?: target
+    }
+
+    /** Marker artwork faces the viewport; compensate for the map's current camera bearing. */
+    fun screenRotation(headingDegrees: Double?, cameraBearingDegrees: Double): Double {
+        require(cameraBearingDegrees.isFinite())
+        val heading = headingDegrees ?: 0.0
+        require(heading.isFinite())
+        return ((heading - cameraBearingDegrees + 540.0) % 360.0)
+    }
+
+    fun rotationBucket(rotationDegrees: Double, stepDegrees: Int = 5): Int {
+        require(rotationDegrees.isFinite())
+        require(stepDegrees in 1..45)
+        val normalised = ((rotationDegrees % 360.0) + 360.0) % 360.0
+        return ((kotlin.math.round(normalised / stepDegrees) * stepDegrees).toInt() % 360)
+    }
+}
+
+/** Vehicle-aware top-down marker. The base artwork points north; rotation is camera-compensated. */
 internal object MapMarkerArtwork {
-    fun vehicle(context: Context): Bitmap {
+    fun vehicle(context: Context, category: String = "Compact / sedan", rotationDegrees: Float = 0f): Bitmap {
         val size = (58f * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -240,6 +274,23 @@ internal object MapMarkerArtwork {
         canvas.drawCircle(29f, 29f, 25f, shadow)
         val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF092A31.toInt() }
         canvas.drawCircle(29f, 29f, 23f, halo)
+
+        val normalised = category.lowercase(Locale.ROOT)
+        val widthScale = when {
+            "van" in normalised -> 1.18f
+            "mpv" in normalised || "7-seat" in normalised -> 1.13f
+            "suv" in normalised -> 1.08f
+            "estate" in normalised || "wagon" in normalised -> 1.02f
+            else -> 0.94f
+        }
+        val lengthScale = when {
+            "van" in normalised -> 1.04f
+            "estate" in normalised || "wagon" in normalised -> 1.05f
+            "compact" in normalised -> 0.96f
+            else -> 1.0f
+        }
+        canvas.save()
+        canvas.scale(widthScale, lengthScale, 29f, 29f)
         val body = Path().apply {
             moveTo(29f, 5f)
             cubicTo(23f, 5f, 20f, 11f, 18f, 18f)
@@ -258,7 +309,15 @@ internal object MapMarkerArtwork {
         canvas.drawRoundRect(RectF(19f, 33f, 39f, 43f), 3f, 3f, glass)
         val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF27D9A0.toInt(); strokeWidth = 2.8f; strokeCap = Paint.Cap.ROUND }
         canvas.drawLine(21f, 10f, 37f, 10f, accent)
+        val roofSign = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF27D9A0.toInt() }
+        canvas.drawRoundRect(RectF(25f, 29.5f, 33f, 32f), 1.4f, 1.4f, roofSign)
         canvas.restore()
+        canvas.restore()
+
+        if (rotationDegrees.isFinite() && kotlin.math.abs(rotationDegrees) >= 0.5f) {
+            val matrix = Matrix().apply { postRotate(rotationDegrees, size / 2f, size / 2f) }
+            return Bitmap.createBitmap(bitmap, 0, 0, size, size, matrix, true).also { bitmap.recycle() }
+        }
         return bitmap
     }
 
