@@ -93,7 +93,7 @@ internal object MapPlaceLookup {
                     connectTimeout = 9000
                     readTimeout = 19000
                     doOutput = true
-                    setRequestProperty("User-Agent", "BusyBee-DriverCommandCentre/0.5 (OSM building and entrance overlay)")
+                    setRequestProperty("User-Agent", "BusyBee-DriverCommandCentre/0.5 (OSM driver POI lookup)")
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                     setRequestProperty("Accept", "application/json")
                 }

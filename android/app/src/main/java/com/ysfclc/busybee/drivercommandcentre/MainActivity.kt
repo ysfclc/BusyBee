@@ -1177,7 +1177,7 @@ class MainActivity : AppCompatActivity() {
                     renderMapPlaces(force=true)
                     updateMapSummary()
                 } else {
-                    Log.w("BusyBee","Building/entrance lookup unavailable",result.exceptionOrNull())
+                    Log.w("BusyBee","Nearby POI lookup unavailable",result.exceptionOrNull())
                 }
             }
         }

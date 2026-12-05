@@ -146,7 +146,24 @@ class MapSpatialDataTest {
     }
 
     @Test
-    fun nightBasemapUsesFiordInsteadOfTheLowContrastDarkStyle() {
-        assertTrue(BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri.endsWith("/fiord"))
+    fun duskAndNightUseBundledBusyBeeNightStyle() {
+        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.DUSK).mapStyleUri)
+        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri)
+    }
+
+    @Test
+    fun bundledNightStyleKeepsDetailedLibertyVectorLayersAndBuildingExtrusion() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val json = org.json.JSONObject(app.assets.open("busybee-night.json").bufferedReader().use { it.readText() })
+        assertEquals("BusyBee Night", json.getString("name"))
+        assertTrue(json.getJSONObject("sources").getJSONObject("openmaptiles").getString("url").contains("tiles.openfreemap.org/planet"))
+        val layers = json.getJSONArray("layers")
+        val backgroundIndex = (0 until layers.length()).first { layers.getJSONObject(it).getString("id") == "background" }
+        val background = layers.getJSONObject(backgroundIndex)
+        assertEquals("#121e27", background.getJSONObject("paint").getString("background-color"))
+        val ids = (0 until layers.length()).map { layers.getJSONObject(it).getString("id") }.toSet()
+        assertTrue(ids.contains("building-3d"))
+        assertTrue(ids.contains("road_minor"))
+        assertTrue(ids.contains("highway-name-major"))
     }
 }

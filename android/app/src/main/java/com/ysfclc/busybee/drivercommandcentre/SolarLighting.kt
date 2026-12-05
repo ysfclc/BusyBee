@@ -141,7 +141,7 @@ internal object BusyBeePalettes {
             selected = 0xFF3A4D59.toInt(),
             actionText = 0xFF17222D.toInt(),
             divider = 0xFF43535F.toInt(),
-            mapStyleUri = "https://tiles.openfreemap.org/styles/fiord"
+            mapStyleUri = "asset://busybee-night.json"
         )
         DaylightPhase.NIGHT -> BusyBeePalette(
             background = 0xFF07131B.toInt(),
@@ -158,7 +158,7 @@ internal object BusyBeePalettes {
             selected = 0xFF1B343B.toInt(),
             actionText = 0xFF07131B.toInt(),
             divider = 0xFF263943.toInt(),
-            mapStyleUri = "https://tiles.openfreemap.org/styles/fiord"
+            mapStyleUri = "asset://busybee-night.json"
         )
     }
 }
