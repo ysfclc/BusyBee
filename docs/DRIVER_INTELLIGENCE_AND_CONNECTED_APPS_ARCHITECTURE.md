@@ -33,7 +33,7 @@ The current production path is narrower and more fragmented than the product goa
 - `PlatformNotificationListener` captures notifications from Uber Driver and Bolt Driver. It separately recognises WhatsApp and WhatsApp Business group notifications.
 - WhatsApp group names are discovered from Android notifications. A group row is persisted even while tracking is off; message preview text is saved only when that exact group's `tracking_enabled` flag is on. The choice persists in the local database until paused or deleted. This is a persisted per-group choice, not a dynamic app integration manager.
 - `DriverAppCaptureService` is a manually started MediaProjection/OCR path. It asks for a platform name and relies on Android's capture consent flow. This is a separate source path, not a shared app registry.
-- `buildSourcesScreen()` reports Uber/Bolt, global notification access, optional accessibility access, manually captured app screens and selected WhatsApp groups. It does not provide a general installed-app manager with per-app adapter controls.
+- The current branch now adds ConnectedAppCatalog and ConnectedAppStore, a searchable launchable-app manager in Sources, per-app notification switches, and per-app Uber/Bolt Accessibility switches. New generic app notification sources default off; upgrade defaults preserve the pre-existing Uber/Bolt notification and WhatsApp group-discovery paths. The notification listener checks the per-app gate before persisting a notification. Generic screen understanding is not yet connected for arbitrary apps.
 - `RoutePlanner` submits a query to Nominatim, limited to Poland, and routes through the public OSRM demo service. Search results are currently shown in an Android AlertDialog. Search is submit-based; it is not type-ahead autocomplete.
 - `updateDriverLocation()` moves the vehicle marker and updates its icon, but does not update marker rotation from GPS bearing. The marker is one generic top-down car illustration, independent of the saved vehicle category.
 
@@ -287,14 +287,18 @@ No heatmaps, traffic-speed colours or police markers without a real source, loca
 **Exit:** we can explain every record shown in BusyBee and prove disabled sources do not ingest it.
 
 ### Milestone 1 — Connected Apps manager
-- Port the dynamic launchable-app catalog concept from App Observer.
-- Add a persistent, user-managed app registry with per-app adapter toggles and capability states.
-- Make the production Accessibility package filter dynamic and selected-app scoped, with an explicit read-only disclosure.
-- Replace the free-form platform-name capture flow with app selection.
-- Add global pause, per-app pause and clear-source-data actions.
-- Move WhatsApp group management into the same source manager, preserving existing records and choices through migration.
+- [x] Port the dynamic launchable-app catalog concept from App Observer.
+- [x] Add a persistent, user-managed app registry with per-app notification controls.
+- [x] Add per-app Uber/Bolt Accessibility capture gates.
+- [x] Gate generic notification capture so newly enabled apps are opt-in and all other packages are ignored.
+- [ ] Add source capability/health details, global pause and clear-source-data actions.
+- [ ] Replace the free-form platform-name capture flow with app selection.
+- [ ] Move WhatsApp group management into the same source manager, preserving existing records and choices through migration.
+- [ ] Integrate the generic App Observer screen-understanding engine; until then, generic app screen capture is explicitly unavailable.
 
 **Exit:** the user can see and control exactly which apps and sources are active. No app is observed merely because it is installed.
+
+**Current branch implementation:** ConnectedAppRegistry.kt, ConnectedAppStoreTest.kt, PlatformNotificationListener.kt, DriverAppAccessibilityService.kt, the Sources screen in MainActivity.kt, and the scoped launcher query in AndroidManifest.xml. This is the first functional slice, not the completed manager.
 
 ### Milestone 2 — Shared observation and intelligence engine
 - Migrate the reusable App Observer local understanding components into BusyBee behind a source-neutral interface.
