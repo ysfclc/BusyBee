@@ -2020,6 +2020,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun reviewNativeObservation(observation: NativeDriverObservation) {
+        if(observation.captureScope!="PACKAGE_SCOPED") {
+            AlertDialog.Builder(this)
+                .setTitle("Unverified legacy capture")
+                .setMessage("This record came from full-display capture. BusyBee cannot prove which app produced it, so it cannot be accepted as trip or earnings evidence. Delete it from Work if it is not needed.")
+                .setPositiveButton("OK",null)
+                .show()
+            return
+        }
         val form=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(18),0,dp(18),0)
