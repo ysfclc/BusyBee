@@ -643,7 +643,12 @@ class MainActivity : AppCompatActivity() {
             .setView(panel)
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Save rules") { _,_ ->
-                val values=listOf(cost,minHour,maxPickup,minRating).map { it.text.toString().replace(',','.').trim().ifBlank { "0" }.toDoubleOrNull() }
+                val fields=listOf(cost,minHour,maxPickup,minRating)
+                val defaults=listOf(0.85,35.0,8.0,0.0)
+                val values=fields.mapIndexed { index, edit ->
+                    val raw=edit.text.toString().replace(',','.').trim()
+                    if(raw.isBlank()) defaults[index] else raw.toDoubleOrNull()
+                }
                 if(values.any { it==null || it<0.0 }) {
                     Toast.makeText(this,"Enter valid non-negative numbers for all four rules.",Toast.LENGTH_LONG).show()
                     return@setPositiveButton
@@ -675,6 +680,33 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun mapQuickLayerChip(layer:String,title:String):TextView {
+        fun style(chip:TextView,selected:Boolean) {
+            chip.setTextColor(if(selected)WHITE else MUTED)
+            chip.background=GradientDrawable().apply {
+                setColor(if(selected)palette.selected else palette.overlay)
+                cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),if(selected)MINT else palette.stroke)
+            }
+            chip.contentDescription="$title map layer, ${if(selected)"on" else "off"}"
+        }
+        val chip=label(title,10f,if(selectedLayers.contains(layer))WHITE else MUTED,true).apply {
+            gravity=Gravity.CENTER
+            minHeight=dp(44)
+            setPadding(dp(14),0,dp(14),0)
+        }
+        style(chip,selectedLayers.contains(layer))
+        chip.setOnClickListener {
+            if(selectedLayers.contains(layer)) selectedLayers.remove(layer) else selectedLayers.add(layer)
+            persistMapLayerPreferences()
+            style(chip,selectedLayers.contains(layer))
+            renderMapPlaces(force=true)
+            renderRoadEvents()
+            updateMapSummary()
+        }
+        return chip
+    }
+
     private fun buildMapScreen():View {
         val frame=FrameLayout(this)
         frame.addView(mapView,FrameLayout.LayoutParams(-1,-1))
@@ -687,17 +719,17 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(9),dp(7),dp(8),dp(7))
             background=rounded(palette.overlay,18)
         }
-        top.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Open menu",false){showMainMenu()},LinearLayout.LayoutParams(dp(40),dp(38)))
+        top.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Open menu",false){showMainMenu()},LinearLayout.LayoutParams(dp(44),dp(44)))
         val brand=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(9),0,0,0) }
-        brand.addView(label("BUSYBEE",12f,WHITE,true))
-        mapStatus=label("● CONNECTING",8f,MINT,true).apply { setPadding(0,dp(2),0,0) }
+        brand.addView(label("BUSYBEE",15f,WHITE,true))
+        mapStatus=label("● CONNECTING",10f,MINT,true).apply { setPadding(0,dp(2),0,0) }
         brand.addView(mapStatus)
-        weatherText=label(weatherSummary,8f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
+        weatherText=label(weatherSummary,9f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
         brand.addView(weatherText)
-        mapSummary=label("OSM places · buildings · entrances",8f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
+        mapSummary=label("OSM places · nearby POIs",9f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
         brand.addView(mapSummary)
         top.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        top.addView(action("LAYERS",false){showMapLayersDialog()},LinearLayout.LayoutParams(dp(62),dp(36)))
+        top.addView(action("LAYERS",false){showMapLayersDialog()},LinearLayout.LayoutParams(dp(72),dp(44)))
         top.addView(action(if(tilted)"3D" else "2D",false){
             if(!mapStyleState.isReady) mapStatus?.text="● LOADING"
             else {
@@ -708,11 +740,36 @@ class MainActivity : AppCompatActivity() {
                 ),350)
                 threeDButton?.text=if(tilted)"3D" else "2D"
             }
-        },LinearLayout.LayoutParams(dp(44),dp(36)).apply { marginStart=dp(5) })
+        },LinearLayout.LayoutParams(dp(48),dp(44)).apply { marginStart=dp(5) })
         threeDButton=top.getChildAt(3) as TextView
         mapTopChrome=top
         frame.addView(top,FrameLayout.LayoutParams(-1,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(10),dp(10),dp(10),0)
+        })
+
+        val quickFilters=HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false
+            clipToPadding=false
+            setPadding(dp(2),dp(2),dp(2),dp(2))
+        }
+        val quickFilterRow=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+        }
+        listOf(
+            "Fuel" to "Fuel",
+            "Parking" to "Parking",
+            "EV charging" to "Charging",
+            "Food & drink" to "Food"
+        ).forEach { (layer,title) ->
+            quickFilterRow.addView(
+                mapQuickLayerChip(layer,title),
+                LinearLayout.LayoutParams(-2,dp(44)).apply { marginEnd=dp(7) }
+            )
+        }
+        quickFilters.addView(quickFilterRow)
+        frame.addView(quickFilters,FrameLayout.LayoutParams(-1,dp(50),Gravity.TOP).apply {
+            setMargins(dp(10),dp(104),dp(10),0)
         })
 
         val side=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
@@ -720,8 +777,8 @@ class MainActivity : AppCompatActivity() {
             followLocation=true
             val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
             if(fix!=null) updateDriverLocation(fix) else requestLocation()
-        },LinearLayout.LayoutParams(dp(44),dp(44)))
-        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road hazard",false){reportRoadHazard()},LinearLayout.LayoutParams(dp(44),dp(44)).apply { topMargin=dp(7) })
+        },LinearLayout.LayoutParams(dp(48),dp(48)))
+        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road hazard",false){reportRoadHazard()},LinearLayout.LayoutParams(dp(48),dp(48)).apply { topMargin=dp(7) })
         frame.addView(side,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply {
             setMargins(0,0,dp(10),dp(18))
         })
@@ -733,15 +790,15 @@ class MainActivity : AppCompatActivity() {
         }
         routeDestinationInput=EditText(this).apply {
             hint="Where to?"
-            setSingleLine(true);textSize=13f;setTextColor(WHITE);setHintTextColor(MUTED)
+            setSingleLine(true);textSize=14f;setTextColor(WHITE);setHintTextColor(MUTED)
             setPadding(dp(12),dp(7),dp(9),dp(7));background=rounded(palette.field,11)
-            layoutParams=LinearLayout.LayoutParams(0,dp(42),1f)
+            layoutParams=LinearLayout.LayoutParams(0,dp(48),1f)
         }
         mapDestinationField=routeDestinationInput
         val searchRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         searchRow.addView(routeDestinationInput)
         searchRow.addView(action("GO",true){planRoute(routeDestinationInput?.text?.toString().orEmpty())},
-            LinearLayout.LayoutParams(dp(54),dp(42)).apply { marginStart=dp(6) })
+            LinearLayout.LayoutParams(dp(64),dp(48)).apply { marginStart=dp(6) })
         bottom.addView(searchRow)
         routeSummary=label("Ready · route estimates exclude live traffic",9f,MUTED,false).apply {
             setPadding(dp(2),dp(6),0,0); maxLines=1; visibility=View.GONE
@@ -761,18 +818,18 @@ class MainActivity : AppCompatActivity() {
             visibility=View.GONE
         }
         val startAction=action("START",true){startNavigation()}.apply {
-            layoutParams=LinearLayout.LayoutParams(0,dp(36),1f)
+            layoutParams=LinearLayout.LayoutParams(0,dp(44),1f)
         }
         val stopAction=action("STOP",false){stopNavigation("Navigation stopped",announce=false)}.apply {
-            layoutParams=LinearLayout.LayoutParams(0,dp(36),1f); visibility=View.GONE
+            layoutParams=LinearLayout.LayoutParams(0,dp(44),1f); visibility=View.GONE
         }
         startNavigationAction=startAction
         stopNavigationAction=stopAction
         routeActions?.addView(startAction)
         routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(36),1f).apply { marginStart=dp(6) })
         routeActions?.addView(action("MAPS",false){openExternalNavigation()},
-            LinearLayout.LayoutParams(0,dp(36),1f).apply { marginStart=dp(6) })
-        bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(36)).apply { topMargin=dp(7) })
+            LinearLayout.LayoutParams(0,dp(44),1f).apply { marginStart=dp(6) })
+        bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(44)).apply { topMargin=dp(7) })
         mapBottomChrome=bottom
         frame.addView(bottom,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(10),0,dp(10),dp(10))
@@ -1086,10 +1143,9 @@ class MainActivity : AppCompatActivity() {
         val driverPlaces=mapPlaces.count {
             it.kind!=MapPlaceKind.BUILDING && it.kind!=MapPlaceKind.ENTRANCE
         }
-        val visibleCategories=mapPlaces.map { it.kind }.distinct().count {
-            selectedLayers.contains(it.layer)
-        }
-        mapSummary?.text="OSM · $driverPlaces driver places · ${roadEvents.size} road events · $visibleCategories layers"
+        val poiLayers=setOf("Fuel","Parking","EV charging","Food & drink","Healthcare","Toilets")
+        val activePoiLayers=selectedLayers.count { it in poiLayers }
+        mapSummary?.text="OSM · $driverPlaces nearby places · $activePoiLayers POI filters · ${roadEvents.size} road events"
     }
 
     private fun maybeRefreshMapPlaces(center:LatLng,force:Boolean=false) {
