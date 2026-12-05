@@ -40,6 +40,7 @@ class DriverAppCaptureStoreTest {
 
         val observation = store.recent().single()
         assertEquals("ACCESSIBILITY_UI", observation.sourceType)
+        assertEquals("PACKAGE_SCOPED", observation.captureScope)
         assertEquals("Main Street 12, Kraków", observation.pickup)
         assertEquals("Rynek Główny, Kraków", observation.dropoff)
         assertEquals(0.92, observation.parseConfidence, 0.001)
@@ -57,6 +58,7 @@ class DriverAppCaptureStoreTest {
         store.save(parsed)
         val observation = store.recent().single()
         assertEquals("MEDIA_PROJECTION_OCR", observation.sourceType)
+        assertEquals("UNSCOPED_LEGACY_FULL_DISPLAY", observation.captureScope)
         assertEquals(0.56, observation.parseConfidence, 0.001)
     }
 }
