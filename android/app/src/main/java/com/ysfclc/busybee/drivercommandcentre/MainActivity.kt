@@ -839,18 +839,10 @@ class MainActivity : AppCompatActivity() {
             background=rounded(palette.overlay,22)
             elevation=dp(10).toFloat()
         }
-        val handle=View(this).apply {
-            background=rounded(palette.mutedText,3)
-            alpha=0.48f
-        }
-        bottom.addView(handle,LinearLayout.LayoutParams(dp(34),dp(4)).apply {
-            gravity=Gravity.CENTER_HORIZONTAL
-            bottomMargin=dp(8)
-        })
-        routeSummary=label("Ready when you are",10f,MUTED,false).apply {
-            setPadding(dp(1),0,0,dp(5))
+        routeSummary=label("Select a place for details or search above to plan a route",10f,MUTED,false).apply {
+            setPadding(dp(1),dp(2),0,dp(2))
             maxLines=2
-            visibility=View.GONE
+            visibility=View.VISIBLE
         }
         bottom.addView(routeSummary)
         navigationStatus=label("GPS  ·  NAVIGATION OFF",9f,AMBER,true).apply {
