@@ -729,46 +729,75 @@ class MainActivity : AppCompatActivity() {
         val frame=FrameLayout(this)
         frame.addView(mapView,FrameLayout.LayoutParams(-1,-1))
 
-        // Full-bleed map: no persistent app header or tab bar. Controls float
-        // above the map and the route dock stays compact until a route exists.
+        // Driver-first map workspace: one compact search surface, contextual filters,
+        // two reachable map actions, and a small navigation dock. Keep the map visible.
         val top=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(9),dp(9),dp(9),dp(8))
+            background=rounded(palette.overlay,22)
+            elevation=dp(8).toFloat()
+        }
+        val searchRow=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
             gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(9),dp(7),dp(8),dp(7))
-            background=rounded(palette.overlay,18)
         }
-        top.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Open menu",false){showMainMenu()},LinearLayout.LayoutParams(dp(44),dp(44)))
-        val brand=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(9),0,0,0) }
-        brand.addView(label("BUSYBEE",15f,WHITE,true))
-        mapStatus=label("● CONNECTING",10f,MINT,true).apply { setPadding(0,dp(2),0,0) }
-        brand.addView(mapStatus)
-        weatherText=label(weatherSummary,9f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
-        brand.addView(weatherText)
-        mapSummary=label("OSM places · nearby POIs",9f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
-        brand.addView(mapSummary)
-        top.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        top.addView(action("LAYERS",false){showMapLayersDialog()},LinearLayout.LayoutParams(dp(72),dp(44)))
-        top.addView(action(if(tilted)"3D" else "2D",false){
-            if(!mapStyleState.isReady) mapStatus?.text="● LOADING"
-            else {
-                tilted=!tilted
-                val p=map?.cameraPosition
-                if(p!=null)map?.animateCamera(CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder().target(p.target?:KRAKOW).zoom(p.zoom).bearing(p.bearing).tilt(if(tilted)55.0 else 0.0).build()
-                ),350)
-                threeDButton?.text=if(tilted)"3D" else "2D"
+        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Open menu",false){showMainMenu()},
+            LinearLayout.LayoutParams(dp(42),dp(46)))
+        routeDestinationInput=EditText(this).apply {
+            hint="Where do you want to go?"
+            setSingleLine(true)
+            textSize=14f
+            setTextColor(WHITE)
+            setHintTextColor(MUTED)
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
+            setPadding(dp(11),0,dp(8),0)
+            background=rounded(palette.field,13)
+            layoutParams=LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(7) }
+            setOnEditorActionListener { _,actionId,_ ->
+                if(actionId==android.view.inputmethod.EditorInfo.IME_ACTION_GO) {
+                    planRoute(text?.toString().orEmpty())
+                    true
+                } else false
             }
-        },LinearLayout.LayoutParams(dp(48),dp(44)).apply { marginStart=dp(5) })
-        threeDButton=top.getChildAt(3) as TextView
+        }
+        mapDestinationField=routeDestinationInput
+        searchRow.addView(routeDestinationInput)
+        searchRow.addView(action("GO",true){planRoute(routeDestinationInput?.text?.toString().orEmpty())},
+            LinearLayout.LayoutParams(dp(52),dp(46)).apply { marginStart=dp(6) })
+        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Map layers",false){showMapLayersDialog()},
+            LinearLayout.LayoutParams(dp(42),dp(46)).apply { marginStart=dp(5) })
+        top.addView(searchRow)
+
+        val infoRow=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(3),dp(7),dp(3),0)
+        }
+        mapStatus=label("● CONNECTING",10f,MINT,true)
+        infoRow.addView(mapStatus)
+        weatherText=label(weatherSummary,9f,MUTED,false).apply {
+            maxLines=1
+            ellipsize=android.text.TextUtils.TruncateAt.END
+            setPadding(dp(9),0,0,0)
+        }
+        infoRow.addView(weatherText,LinearLayout.LayoutParams(0,-2,1f))
+        mapSummary=label("Nearby places",9f,MUTED,false).apply {
+            maxLines=1
+            gravity=Gravity.END
+        }
+        infoRow.addView(mapSummary)
+        top.addView(infoRow)
         mapTopChrome=top
         frame.addView(top,FrameLayout.LayoutParams(-1,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(dp(10),dp(10),dp(10),0)
+            setMargins(dp(10),dp(9),dp(10),0)
         })
 
         val quickFilters=HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled=false
             clipToPadding=false
-            setPadding(dp(2),dp(2),dp(2),dp(2))
+            overScrollMode=View.OVER_SCROLL_NEVER
+            setPadding(dp(2),dp(1),dp(2),dp(2))
         }
         val quickFilterRow=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
@@ -780,84 +809,91 @@ class MainActivity : AppCompatActivity() {
             "EV charging" to "Charging",
             "Food & drink" to "Food"
         ).forEach { (layer,title) ->
-            quickFilterRow.addView(
-                mapQuickLayerChip(layer,title),
-                LinearLayout.LayoutParams(-2,dp(44)).apply { marginEnd=dp(7) }
-            )
+            quickFilterRow.addView(mapQuickLayerChip(layer,title),
+                LinearLayout.LayoutParams(-2,dp(38)).apply { marginEnd=dp(7) })
         }
         quickFilters.addView(quickFilterRow)
-        frame.addView(quickFilters,FrameLayout.LayoutParams(-1,dp(50),Gravity.TOP).apply {
-            setMargins(dp(10),dp(104),dp(10),0)
+        frame.addView(quickFilters,FrameLayout.LayoutParams(-1,dp(44),Gravity.TOP).apply {
+            setMargins(dp(10),dp(91),dp(10),0)
         })
 
-        val side=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
-        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"Recenter map",true){
+        val side=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER
+        }
+        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"My location",true){
             followLocation=true
             val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
             if(fix!=null) updateDriverLocation(fix) else requestLocation()
-        },LinearLayout.LayoutParams(dp(48),dp(48)))
-        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road hazard",false){reportRoadHazard()},LinearLayout.LayoutParams(dp(48),dp(48)).apply { topMargin=dp(7) })
+        },LinearLayout.LayoutParams(dp(46),dp(46)))
+        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road issue",false){
+            reportRoadHazard()
+        },LinearLayout.LayoutParams(dp(46),dp(46)).apply { topMargin=dp(8) })
         frame.addView(side,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply {
             setMargins(0,0,dp(10),dp(18))
         })
 
         val bottom=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding(dp(9),dp(8),dp(9),dp(8))
-            background=rounded(palette.overlay,18)
+            setPadding(dp(14),dp(10),dp(14),dp(11))
+            background=rounded(palette.overlay,22)
+            elevation=dp(10).toFloat()
         }
-        routeDestinationInput=EditText(this).apply {
-            hint="Where to?"
-            setSingleLine(true);textSize=14f;setTextColor(WHITE);setHintTextColor(MUTED)
-            setPadding(dp(12),dp(7),dp(9),dp(7));background=rounded(palette.field,11)
-            layoutParams=LinearLayout.LayoutParams(0,dp(48),1f)
+        val handle=View(this).apply {
+            background=rounded(palette.mutedText,3)
+            alpha=0.48f
         }
-        mapDestinationField=routeDestinationInput
-        val searchRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-        searchRow.addView(routeDestinationInput)
-        searchRow.addView(action("GO",true){planRoute(routeDestinationInput?.text?.toString().orEmpty())},
-            LinearLayout.LayoutParams(dp(64),dp(48)).apply { marginStart=dp(6) })
-        bottom.addView(searchRow)
-        routeSummary=label("Ready · route estimates exclude live traffic",9f,MUTED,false).apply {
-            setPadding(dp(2),dp(6),0,0); maxLines=1; visibility=View.GONE
+        bottom.addView(handle,LinearLayout.LayoutParams(dp(34),dp(4)).apply {
+            gravity=Gravity.CENTER_HORIZONTAL
+            bottomMargin=dp(8)
+        })
+        routeSummary=label("Ready when you are",10f,MUTED,false).apply {
+            setPadding(dp(1),0,0,dp(5))
+            maxLines=2
+            visibility=View.GONE
         }
         bottom.addView(routeSummary)
-        navigationStatus=label("GPS · NAVIGATION OFF",8f,AMBER,true).apply {
-            setPadding(dp(2),dp(5),0,0); maxLines=1; visibility=View.GONE
+        navigationStatus=label("GPS  ·  NAVIGATION OFF",9f,AMBER,true).apply {
+            setPadding(dp(1),0,0,dp(4))
+            maxLines=1
+            visibility=View.GONE
         }
         bottom.addView(navigationStatus)
-        navigationInstruction=label("",12f,WHITE,true).apply {
-            setPadding(dp(2),dp(5),0,0); maxLines=1; visibility=View.GONE
+        navigationInstruction=label("",13f,WHITE,true).apply {
+            setPadding(dp(1),0,0,dp(7))
+            maxLines=2
+            visibility=View.GONE
         }
         bottom.addView(navigationInstruction)
 
         routeActions=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
             visibility=View.GONE
         }
-        val startAction=action("START",true){startNavigation()}.apply {
+        val startAction=action("START NAVIGATION",true){startNavigation()}.apply {
             layoutParams=LinearLayout.LayoutParams(0,dp(44),1f)
         }
         val stopAction=action("STOP",false){stopNavigation("Navigation stopped",announce=false)}.apply {
-            layoutParams=LinearLayout.LayoutParams(0,dp(44),1f); visibility=View.GONE
+            layoutParams=LinearLayout.LayoutParams(0,dp(44),1f)
+            visibility=View.GONE
         }
         startNavigationAction=startAction
         stopNavigationAction=stopAction
         routeActions?.addView(startAction)
-        routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(36),1f).apply { marginStart=dp(6) })
-        routeActions?.addView(action("MAPS",false){openExternalNavigation()},
-            LinearLayout.LayoutParams(0,dp(44),1f).apply { marginStart=dp(6) })
-        bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(44)).apply { topMargin=dp(7) })
+        routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(44),1f).apply { marginStart=dp(7) })
+        routeActions?.addView(action("OPEN MAPS",false){openExternalNavigation()},
+            LinearLayout.LayoutParams(0,dp(44),1f).apply { marginStart=dp(7) })
+        bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(44)).apply { topMargin=dp(2) })
         mapBottomChrome=bottom
         bottom.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
             map?.let(::configureMapLibreOrnaments)
         }
         frame.addView(bottom,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(dp(10),0,dp(10),dp(10))
+            setMargins(dp(10),0,dp(10),dp(9))
         })
         return frame
     }
-
 
     private fun promptOtherPlatformCapture() {
         val name=field("Driver app / platform name","FREENOW")
