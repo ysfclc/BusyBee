@@ -125,7 +125,10 @@ class MainActivity : AppCompatActivity() {
     private var lastPlaceFetchAt=0L
     private var placeFetchInProgress=false
     private var lastRenderedPlaceZoom=-1.0
-    private var vehicleIcon:Icon?=null
+    private val vehicleIconCache=linkedMapOf<String,Icon>()
+    private var lastVehicleIconKey:String?=null
+    private var vehicleCategory="Compact / sedan"
+    private var smoothedVehicleBearing:Double?=null
     private var smoothedNavigationBearing:Double?=null
     private val reportMarkers=mutableListOf<Marker>()
     private val routeMarkers=mutableListOf<Marker>()
@@ -196,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         CrashDiagnostics.install(this)
         CrashDiagnostics.record(this, "activity:onCreate")
         commands=DriverCommandStore(this);mirror=DriverMirrorStore(this)
+        vehicleCategory=commands.vehicleProfile().category
         locationManager=getSystemService(LOCATION_SERVICE) as LocationManager
         textToSpeech=TextToSpeech(this) { status ->
             uiCallbacks.post {
@@ -240,6 +244,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 instance.addOnCameraIdleListener {
+                    updateVehicleMarkerOrientation()
                     instance.cameraPosition.target?.let { center ->
                         maybeRefreshMapPlaces(center)
                         renderMapPlaces()
@@ -1109,22 +1114,57 @@ class MainActivity : AppCompatActivity() {
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
         val point=LatLng(location.latitude,location.longitude)
         mapStatus?.text=if(navigating)"● NAVIGATION GPS ACTIVE" else "● LOCATION LIVE"
-        val icon=vehicleIcon ?: IconFactory.getInstance(this).fromBitmap(MapMarkerArtwork.vehicle(this)).also { vehicleIcon=it }
+        smoothedVehicleBearing=VehicleMarkerMath.nextHeading(
+            previousDegrees=smoothedVehicleBearing,
+            speedMetersPerSecond=location.speed,
+            hasBearing=location.hasBearing(),
+            bearingDegrees=location.bearing
+        )
+        val (iconKey,icon)=vehicleMarkerIcon()
         val marker=driverMarker
         if(marker!=null) {
             marker.position=point
-            marker.icon=icon
+            if(lastVehicleIconKey!=iconKey) marker.icon=icon
         } else {
             driverMarker=map?.addMarker(
-                MarkerOptions().position(point).title("Your vehicle").snippet("Live Android GPS · heading follows road travel").icon(icon)
+                MarkerOptions().position(point).title("Your vehicle")
+                    .snippet(if(smoothedVehicleBearing==null) "Live Android GPS · heading unavailable" else "Live Android GPS · vehicle heading active")
+                    .icon(icon)
             )
         }
+        lastVehicleIconKey=iconKey
         if(!centeredOnFirstFix || followLocation) {
             maybeRefreshMapPlaces(point)
             updateNavigationCamera(location)
         }
         centeredOnFirstFix=true
         if(navigating) updateNavigation(location)
+    }
+
+    private fun vehicleMarkerIcon():Pair<String,Icon> {
+        val cameraBearing=map?.cameraPosition?.bearing ?: 0.0
+        val screenRotation=VehicleMarkerMath.screenRotation(smoothedVehicleBearing,cameraBearing)
+        val rotationBucket=VehicleMarkerMath.rotationBucket(screenRotation)
+        val key=vehicleCategory.lowercase(Locale.ROOT)+":"+rotationBucket
+        val icon=vehicleIconCache[key] ?: IconFactory.getInstance(this)
+            .fromBitmap(MapMarkerArtwork.vehicle(this,vehicleCategory,rotationBucket.toFloat()))
+            .also {
+                vehicleIconCache[key]=it
+                if(vehicleIconCache.size>80) {
+                    val oldest=vehicleIconCache.keys.firstOrNull { cached -> cached!=key }
+                    if(oldest!=null) vehicleIconCache.remove(oldest)
+                }
+            }
+        return key to icon
+    }
+
+    private fun updateVehicleMarkerOrientation() {
+        val marker=driverMarker ?: return
+        val (key,icon)=vehicleMarkerIcon()
+        if(lastVehicleIconKey!=key) {
+            marker.icon=icon
+            lastVehicleIconKey=key
+        }
     }
 
     /**
@@ -2099,6 +2139,10 @@ class MainActivity : AppCompatActivity() {
                     maintenanceCostPerKm=maintenanceValue
                 )
                 commands.saveVehicleProfile(profile)
+                vehicleCategory=profile.category
+                vehicleIconCache.clear()
+                lastVehicleIconKey=null
+                lastLocation?.let(::updateDriverLocation)
                 Toast.makeText(this,if(profile.totalCostPerKm==null)"Vehicle saved. Add consumption and price to calculate cost/km." else "Vehicle saved · ${String.format(Locale.US,"%.3f",profile.totalCostPerKm)} PLN/km used for offer ranking.",Toast.LENGTH_LONG).show()
                 showTab("DRIVER HUB")
             }
