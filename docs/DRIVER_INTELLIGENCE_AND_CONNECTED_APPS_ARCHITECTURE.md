@@ -34,8 +34,9 @@ The current production path is narrower and more fragmented than the product goa
 - WhatsApp group names are discovered from Android notifications. A group row is persisted even while tracking is off; message preview text is saved only when that exact group's `tracking_enabled` flag is on. The choice persists in the local database until paused or deleted. This is a persisted per-group choice, not a dynamic app integration manager.
 - `DriverAppCaptureService` is a manually started MediaProjection/OCR path. It asks for a platform name and relies on Android's capture consent flow. This is a separate source path, not a shared app registry.
 - The current branch now adds ConnectedAppCatalog and ConnectedAppStore, a searchable launchable-app manager in Sources, per-app notification switches, and per-app Uber/Bolt Accessibility switches. New generic app notification sources default off; upgrade defaults preserve the pre-existing Uber/Bolt notification and WhatsApp group-discovery paths. The notification listener checks the per-app gate before persisting a notification. Generic screen understanding is not yet connected for arbitrary apps.
-- `RoutePlanner` submits a query to Nominatim, limited to Poland, and routes through the public OSRM demo service. Search results are currently shown in an Android AlertDialog. Search is submit-based; it is not type-ahead autocomplete.
-- `updateDriverLocation()` moves the vehicle marker and updates its icon, but does not update marker rotation from GPS bearing. The marker is one generic top-down car illustration, independent of the saved vehicle category.
+- `RoutePlanner` submits a query to Nominatim, limited to Poland, and routes through the public OSRM demo service. The current branch replaces the destination and route-choice AlertDialogs with a BusyBee-owned in-map results panel and route cards. Search remains submit-based; it is not type-ahead autocomplete.
+- The current branch now uses the saved vehicle category to shape the top-down marker and rotates the artwork from smoothed GPS course relative to the map camera. Rotation is quantised and cached to avoid creating a new icon on every location fix.
+- Selected Waze/Google Maps notification text can be classified into conservative reported-road-alert types and surfaced in the map dock. The first-pass classifier deliberately does not invent coordinates or draw a pin when the notification exposes none; it labels the source report and expires it after 15 minutes.
 
 ### 2.2 Separate App Observer research
 
@@ -324,13 +325,17 @@ No heatmaps, traffic-speed colours or police markers without a real source, loca
 **Exit:** a real, timestamped source event is surfaced only when it is relevant to the driver's route; reported events are never described as confirmed facts.
 
 ### Milestone 5 — Map workspace redesign
-- Replace the basic search AlertDialog with an in-app search/results/detail surface.
-- Implement vehicle-aware heading rotation and GPS accuracy rendering.
-- Build the collapsed/expanded map workspace sheet and navigation/explore modes.
-- Make map filters and road intelligence contextual.
-- Validate on the Redmi Note 12 Pro 5G at normal and large font sizes, day/night, active route and dense POI areas.
+- [x] Replace destination and route-choice AlertDialogs with a BusyBee-owned in-map results and route-choice panel.
+- [x] Implement vehicle-category artwork and smoothed, camera-relative GPS heading rotation.
+- [x] Surface selected Waze/Google Maps notification alerts in the map dock with source, evidence, freshness and no invented location.
+- [ ] Build the full collapsed/expanded workspace sheet and navigation/explore modes.
+- [ ] Make map filters and road intelligence contextual.
+- [ ] Add a richer licensed/self-hosted business-search provider if type-ahead and business metadata are required.
+- [ ] Validate on the Redmi Note 12 Pro 5G at normal and large font sizes, day/night, active route and dense POI areas.
 
 **Exit:** the map is a useful driver workspace, not a map demo; core actions are reachable and the route/vehicle/events remain legible.
+
+**Current branch implementation:** MainActivity.kt, MapSpatialData.kt, VehicleMarkerMath tests, RoutePlanner integration and NavigationAlertClassifier.kt. The search provider is still Nominatim submit-search and does not provide autocomplete or a complete business directory.
 
 ## 10. Acceptance criteria
 
