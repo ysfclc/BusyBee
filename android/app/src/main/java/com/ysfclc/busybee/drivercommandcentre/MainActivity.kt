@@ -3,6 +3,9 @@ package com.ysfclc.busybee.drivercommandcentre
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.ClipboardManager
@@ -169,6 +172,14 @@ class MainActivity : AppCompatActivity() {
         "Roadworks","Hazards","Driver reports","Fuel","Parking","EV charging"
     )
     private val navButtons=mutableMapOf<String,TextView>()
+    private var sourceSignalReceiverRegistered=false
+    private val sourceSignalReceiver=object:BroadcastReceiver() {
+        override fun onReceive(context:Context?,intent:Intent?) {
+            if(intent?.action==ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED) {
+                refreshMapNavigationAlert(force=true)
+            }
+        }
+    }
     private val locationListener=object:LocationListener {
         override fun onLocationChanged(location:Location) {
             lastLocation=location
@@ -2680,6 +2691,15 @@ class MainActivity : AppCompatActivity() {
         appearanceHandler.removeCallbacks(appearanceTick)
         appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
         mapView.onResume()
+        if(!sourceSignalReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                sourceSignalReceiver,
+                IntentFilter(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            sourceSignalReceiverRegistered=true
+        }
         refreshMapNavigationAlert(force=true)
         if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
         if(::locationManager.isInitialized) {
@@ -2696,7 +2716,17 @@ class MainActivity : AppCompatActivity() {
         activateMapAfterStyleIfResumed()
     }
 
-    override fun onPause(){CrashDiagnostics.record(this,"lifecycle:onPause");appearanceHandler.removeCallbacks(appearanceTick);try{locationManager.removeUpdates(locationListener)}catch(_:Exception){};mapView.onPause();super.onPause()}
+    override fun onPause(){
+        CrashDiagnostics.record(this,"lifecycle:onPause")
+        appearanceHandler.removeCallbacks(appearanceTick)
+        try{locationManager.removeUpdates(locationListener)}catch(_:Exception){}
+        if(sourceSignalReceiverRegistered) {
+            runCatching { unregisterReceiver(sourceSignalReceiver) }
+            sourceSignalReceiverRegistered=false
+        }
+        mapView.onPause()
+        super.onPause()
+    }
     override fun onStop(){CrashDiagnostics.record(this,"lifecycle:onStop");mapView.onStop();super.onStop()}
     override fun onLowMemory(){super.onLowMemory();mapView.onLowMemory()}
     override fun onSaveInstanceState(outState:Bundle){super.onSaveInstanceState(outState);mapView.onSaveInstanceState(outState)}
