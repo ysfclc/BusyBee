@@ -1000,39 +1000,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun promptOtherPlatformCapture() {
-        val name=field("Driver app / platform name","FREENOW")
-        AlertDialog.Builder(this)
-            .setTitle("Connect another driver app")
-            .setView(name)
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Continue") { _,_ ->
-                val platform=name.text.toString().trim()
-                if(platform.length<2) {
-                    Toast.makeText(this,"Enter the platform name.",Toast.LENGTH_SHORT).show()
-                } else {
-                    launchDriverScreenCapture(platform)
-                }
-            }
-            .show()
+        Toast.makeText(
+            this,
+            "Full-display capture is paused because it can mix content from other apps. Use Connected Apps; app-scoped screen observation is being integrated.",
+            Toast.LENGTH_LONG
+        ).show()
+        showTab("SOURCES")
     }
 
     private fun launchDriverScreenCapture(platform:String) {
-        val normalized=platform.trim().take(60)
-        if(normalized.length<2) return
-        pendingCapturePlatform=normalized
-        AlertDialog.Builder(this)
-            .setTitle("Capture only $normalized")
-            .setMessage("When Android opens its screen-sharing picker, select only the $normalized Driver app window. If Android offers only full-screen capture, cancel. BusyBee reads visible text on this device, saves no screenshots, and keeps capture active only until you stop it.")
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Continue") { _,_ ->
-                try {
-                    val manager=getSystemService(MediaProjectionManager::class.java)
-                    nativeCaptureLauncher.launch(manager.createScreenCaptureIntent())
-                } catch(error:Exception) {
-                    Toast.makeText(this,"Android screen capture is unavailable: ${error.javaClass.simpleName}",Toast.LENGTH_LONG).show()
-                }
-            }
-            .show()
+        promptOtherPlatformCapture()
     }
 
     private fun stopDriverScreenCapture() {
@@ -1788,20 +1765,17 @@ class MainActivity : AppCompatActivity() {
             addView(action(if(notificationAccessEnabled())"RIDE-APP NOTIFICATION ACCESS · ON" else "ENABLE RIDE-APP NOTIFICATION ACCESS",false){startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}.apply{setPadding(0,dp(7),0,dp(7))})
         })
 
-        root.addView(section("MANUAL VISUAL FALLBACK","Use only when a driver-app screen does not expose readable UI text"))
+        root.addView(section("APP SCREEN OBSERVATION","Package-scoped sessions only · no whole-display capture"))
         root.addView(card().apply {
-            addView(label("ONE-SESSION SCREEN WINDOW CAPTURE",9f,AMBER,true))
-            addView(label("Android asks you to select the Uber/Bolt app window for each session. OCR runs locally. This is a fallback, not the normal live-listening path.",9f,MUTED,false).apply{setPadding(0,dp(4),0,dp(8))})
-            val platforms=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-            platforms.addView(action("CAPTURE UBER",false){launchDriverScreenCapture("Uber")},LinearLayout.LayoutParams(0,dp(38),1f))
-            platforms.addView(action("CAPTURE BOLT",false){launchDriverScreenCapture("Bolt")},LinearLayout.LayoutParams(0,dp(38),1f).apply{marginStart=dp(7)})
-            addView(platforms)
-            val extra=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-            extra.addView(action("OTHER APP",false){promptOtherPlatformCapture()},LinearLayout.LayoutParams(0,dp(36),1f))
-            extra.addView(action("STOP",false){stopDriverScreenCapture()},LinearLayout.LayoutParams(dp(82),dp(36)).apply{marginStart=dp(7)})
-            addView(extra.apply{setPadding(0,dp(7),0,dp(5))})
-            addView(label("PROVIDER API ACCESS",9f,AMBER,true))
-            addView(label("Uber Driver API access requires approval. Bolt Fleet API is partner-scoped, not a general individual-driver API. No provider API connection is claimed.",9f,MUTED,false).apply{setPadding(0,dp(3),0,0)})
+            addView(label("PAUSED FOR PRIVACY",9f,AMBER,true))
+            addView(label(
+                "The previous MediaProjection path mirrored the entire display and could read another app while labelling the text as Uber or Bolt. That path is now disabled. Generic foreground observation will return through a selected-app session with explicit scope. Until then, use per-app notifications and the Uber/Bolt visible-UI switches in Connected Apps.",
+                9f,MUTED,false
+            ).apply { setPadding(0,dp(4),0,dp(8)) })
+            addView(action("STOP ANY LEGACY CAPTURE",false){stopDriverScreenCapture()})
+            addView(action("MANAGE CONNECTED APPS",true){showTab("SOURCES")}.apply {
+                setPadding(0,dp(6),0,dp(6))
+            })
         })
 
         val ranked=OfferEngine.rank(commands.offers(),num("cost_per_km",0.85),num("min_per_hour",35.0),num("max_pickup",8.0),num("min_rating",0.0))
@@ -2432,7 +2406,7 @@ class MainActivity : AppCompatActivity() {
         sourceRow(active,"Weather · Open-Meteo","On-demand current weather context near the map centre · not a road-incident feed","ON-DEMAND · WEATHER ONLY")
         sourceRow(active,"Driver location · Android GPS","Location, speed and bearing used for the driver marker and foreground navigation",if(locationGranted)"PERMISSION GRANTED" else "PERMISSION REQUIRED")
         sourceRow(active,"Driver apps · read-only live listener","Uber Driver and Bolt Driver visible UI text-change events, filtered by package · explicit Android Accessibility opt-in",if(isDriverAppLiveListenerEnabled())"ENABLED BY YOU" else "AVAILABLE · USER OPT-IN")
-        sourceRow(active,"Driver app · visual fallback","One-session Android app-window capture with on-device OCR for screens that expose no readable UI text","MANUAL · PER-SESSION CONSENT")
+        sourceRow(active,"Driver app · visual fallback","Legacy full-display MediaProjection path disabled because it could ingest unrelated app content; selected-app observer is the replacement","DISABLED · PRIVACY GUARD")
         sourceRow(active,"BusyBee driver alerts","Local notifications for newly detected offer, trip and earnings events",if(DriverAlertManager.notificationsAllowed(this))"ALLOWED" else "NOTIFICATION PERMISSION REQUIRED")
         sourceRow(active,"Ride-app notifications","Secondary signal from OS notifications; never the only driver-app integration",if(notificationAccessEnabled())"LISTENER PERMISSION ENABLED" else "OPTIONAL PERMISSION")
         sourceRow(active,"WhatsApp selected groups","${watchedGroupCount} group(s) currently enabled · notification content only · no private database access",if(watchedGroupCount>0)"USER SELECTED" else "NO GROUPS SELECTED")
