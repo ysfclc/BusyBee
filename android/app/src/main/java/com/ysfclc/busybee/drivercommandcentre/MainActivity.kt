@@ -171,6 +171,7 @@ class MainActivity : AppCompatActivity() {
     private val selectedLayers= mutableSetOf(
         "Roadworks","Hazards","Driver reports","Fuel","Parking","EV charging"
     )
+    private val quickLayerChips=mutableMapOf<String,TextView>()
     private val navButtons=mutableMapOf<String,TextView>()
     private var sourceSignalReceiverRegistered=false
     private val sourceSignalReceiver=object:BroadcastReceiver() {
@@ -737,6 +738,7 @@ class MainActivity : AppCompatActivity() {
             row.addView(action(if(enabled)"ON" else "OFF",enabled) {
                 if(selectedLayers.contains(name)) selectedLayers.remove(name) else selectedLayers.add(name)
                 persistMapLayerPreferences()
+                refreshMapQuickLayerChips()
                 renderRoadEvents()
                 renderMapPlaces(force=true)
                 updateMapSummary()
@@ -749,26 +751,35 @@ class MainActivity : AppCompatActivity() {
             .apply { setPadding(0,dp(8),0,dp(5)) })
     }
 
-    private fun mapQuickLayerChip(layer:String,title:String):TextView {
-        fun style(chip:TextView,selected:Boolean) {
-            chip.setTextColor(if(selected)WHITE else MUTED)
-            chip.background=GradientDrawable().apply {
-                setColor(if(selected)palette.selected else palette.overlay)
-                cornerRadius=dp(22).toFloat()
-                setStroke(dp(1),if(selected)MINT else palette.stroke)
-            }
-            chip.contentDescription="$title map layer, ${if(selected)"on" else "off"}"
+    private fun styleMapQuickLayerChip(chip:TextView,layer:String,title:String) {
+        val selected=selectedLayers.contains(layer)
+        chip.setTextColor(if(selected)WHITE else MUTED)
+        chip.background=GradientDrawable().apply {
+            setColor(if(selected)palette.selected else palette.overlay)
+            cornerRadius=dp(22).toFloat()
+            setStroke(dp(1),if(selected)MINT else palette.stroke)
         }
+        chip.contentDescription=title + " map layer, " + (if(selected)"on" else "off")
+    }
+
+    private fun refreshMapQuickLayerChips() {
+        quickLayerChips.forEach { (layer,chip) ->
+            styleMapQuickLayerChip(chip,layer,chip.text.toString())
+        }
+    }
+
+    private fun mapQuickLayerChip(layer:String,title:String):TextView {
         val chip=label(title,10f,if(selectedLayers.contains(layer))WHITE else MUTED,true).apply {
             gravity=Gravity.CENTER
             minHeight=dp(44)
             setPadding(dp(14),0,dp(14),0)
         }
-        style(chip,selectedLayers.contains(layer))
+        quickLayerChips[layer]=chip
+        styleMapQuickLayerChip(chip,layer,title)
         chip.setOnClickListener {
             if(selectedLayers.contains(layer)) selectedLayers.remove(layer) else selectedLayers.add(layer)
             persistMapLayerPreferences()
-            style(chip,selectedLayers.contains(layer))
+            styleMapQuickLayerChip(chip,layer,title)
             renderMapPlaces(force=true)
             renderRoadEvents()
             updateMapSummary()
