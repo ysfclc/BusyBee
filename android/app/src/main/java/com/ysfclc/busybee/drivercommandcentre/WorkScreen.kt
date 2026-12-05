@@ -88,6 +88,7 @@ fun WorkScreen(
     loadError: String? = null,
     onRetry: () -> Unit = {},
     onOpenOffer: (String) -> Unit,
+    onCreateOffer: () -> Unit,
     onSkipOffer: (Long) -> Unit,
     onReviewObservation: (NativeDriverObservation) -> Unit,
     onDiscardObservation: (Long) -> Unit
@@ -153,7 +154,13 @@ fun WorkScreen(
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.textSecondary
             )
-            Spacer(Modifier.height(BusyBeeSpace.x4))
+            Spacer(Modifier.height(BusyBeeSpace.x3))
+            Button(
+                onClick = onCreateOffer,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = BusyBeeSpace.x8),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.accentContrast)
+            ) { Text("Add offer manually") }
+            Spacer(Modifier.height(BusyBeeSpace.x3))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

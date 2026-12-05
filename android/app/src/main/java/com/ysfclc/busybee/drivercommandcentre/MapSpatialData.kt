@@ -22,7 +22,11 @@ internal enum class MapPlaceKind(val layer: String, val categoryLabel: String) {
     CHARGING("EV charging", "EV charging"),
     FOOD("Food & drink", "Food & drink"),
     HEALTH("Healthcare", "Healthcare"),
-    TOILETS("Toilets", "Toilet")
+    TOILETS("Toilets", "Toilet"),
+    TAXI("Taxi", "Taxi"),
+    CAR_REPAIR("Vehicle services", "Car repair"),
+    BANK("Banks & ATMs", "Bank / ATM"),
+    HOTEL("Accommodation", "Hotel")
 }
 
 internal object RoadNamePolicy {
@@ -65,8 +69,9 @@ internal object MapPlaceLookup {
             "relation(around:$radius,$lat,$lon)[\"building\"][\"addr:housenumber\"];" +
             "node(around:$radius,$lat,$lon)[\"entrance\"];" +
             "node(around:$radius,$lat,$lon)[\"door\"];" +
-            "nwr(around:$radius,$lat,$lon)[\"amenity\"~\"^(fuel|parking|charging_station|restaurant|cafe|fast_food|pharmacy|hospital|clinic|toilets)$\"];" +
-            "nwr(around:$radius,$lat,$lon)[\"shop\"~\"^(convenience|supermarket)$\"];" +
+            "nwr(around:$radius,$lat,$lon)[\"amenity\"~\"^(fuel|parking|charging_station|restaurant|cafe|fast_food|pharmacy|hospital|clinic|toilets|taxi|car_repair|atm|bank)$\"];" +
+            "nwr(around:$radius,$lat,$lon)[\"shop\"~\"^(convenience|supermarket|car_repair)$\"];" +
+            "nwr(around:$radius,$lat,$lon)[\"tourism\"~\"^(hotel|motel|guest_house)$\"];" +
             ");out center tags;"
     }
 
@@ -158,6 +163,7 @@ internal object MapPlaceLookup {
             } else {
                 val amenity = tags.optString("amenity").trim().lowercase(Locale.ROOT)
                 val shop = tags.optString("shop").trim().lowercase(Locale.ROOT)
+                val tourism = tags.optString("tourism").trim().lowercase(Locale.ROOT)
                 val kind = when {
                     amenity == "fuel" -> MapPlaceKind.FUEL
                     amenity == "parking" -> MapPlaceKind.PARKING
@@ -165,6 +171,10 @@ internal object MapPlaceLookup {
                     amenity in setOf("restaurant", "cafe", "fast_food") || shop in setOf("convenience", "supermarket") -> MapPlaceKind.FOOD
                     amenity in setOf("pharmacy", "hospital", "clinic") -> MapPlaceKind.HEALTH
                     amenity == "toilets" -> MapPlaceKind.TOILETS
+                    amenity == "taxi" -> MapPlaceKind.TAXI
+                    amenity == "car_repair" || shop == "car_repair" -> MapPlaceKind.CAR_REPAIR
+                    amenity in setOf("atm", "bank") -> MapPlaceKind.BANK
+                    tourism in setOf("hotel", "motel", "guest_house") -> MapPlaceKind.HOTEL
                     else -> null
                 } ?: continue
                 val name = tags.optString("name:pl").trim()
@@ -177,6 +187,8 @@ internal object MapPlaceLookup {
                     tags.optString("opening_hours").takeIf { it.isNotBlank() }?.let { add("Hours: $it") }
                     tags.optString("fee").takeIf { it.isNotBlank() }?.let { add("Fee: $it") }
                     tags.optString("wheelchair").takeIf { it.isNotBlank() }?.let { add("Wheelchair: $it") }
+                    tags.optString("fuel:type").takeIf { it.isNotBlank() }?.let { add("Fuel: $it") }
+                    tags.optString("socket:type2").takeIf { it.isNotBlank() }?.let { add("Type 2 charging mapped") }
                     tags.optString("addr:street").takeIf { it.isNotBlank() }?.let { street ->
                         val number = tags.optString("addr:housenumber").trim()
                         add("Address: " + street + if (number.isNotBlank()) " $number" else "")
@@ -185,7 +197,10 @@ internal object MapPlaceLookup {
                 output += MapPlaceFeature("$type/$id", kind, LatLng(latitude, longitude), name, detail)
             }
         }
-        return output.distinctBy { it.id }.take(240)
+        val distinct = output.distinctBy { it.id }
+        return distinct.filter { it.kind !in setOf(MapPlaceKind.BUILDING, MapPlaceKind.ENTRANCE) }.take(120) +
+            distinct.filter { it.kind == MapPlaceKind.BUILDING }.take(80) +
+            distinct.filter { it.kind == MapPlaceKind.ENTRANCE }.take(40)
     }
 }
 
@@ -277,6 +292,51 @@ internal object MapMarkerArtwork {
         val x = 10f * density
         val y = (height - (paint.ascent() + paint.descent())) / 2f
         canvas.drawText(safeText, x, y, paint)
+        return bitmap
+    }
+
+    fun poi(context: Context, category: String, night: Boolean): Bitmap {
+        val value = category.lowercase(Locale.ROOT)
+        val accent = when {
+            value.contains("fuel") || value.contains("charging") -> 0xFFE59A35.toInt()
+            value.contains("parking") -> 0xFF5C9ED6.toInt()
+            value.contains("health") -> 0xFFCE6670.toInt()
+            else -> if (night) 0xFF7BD5A6.toInt() else 0xFF176B4A.toInt()
+        }
+        val glyph = when {
+            value.contains("fuel") -> "F"
+            value.contains("parking") -> "P"
+            value.contains("charging") -> "EV"
+            value.contains("food") -> "R"
+            value.contains("health") -> "+"
+            value.contains("toilet") -> "WC"
+            value.contains("taxi") -> "T"
+            value.contains("car repair") || value.contains("vehicle") -> "CR"
+            value.contains("bank") -> "\$"
+            value.contains("accommodation") -> "H"
+            else -> "•"
+        }
+        val density = context.resources.displayMetrics.density
+        val size = (42f * density).toInt().coerceAtLeast(42)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.save()
+        canvas.scale(density, density)
+        canvas.drawCircle(21f, 22f, 19f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000 })
+        canvas.drawCircle(21f, 20f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (night) 0xFF19231E.toInt() else Color.WHITE })
+        canvas.drawCircle(21f, 20f, 17f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+        })
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (night) Color.WHITE else 0xFF17231D.toInt()
+            textSize = if (glyph.length > 1) 10f else 14f
+            textAlign = Paint.Align.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-bold", android.graphics.Typeface.BOLD)
+        }
+        canvas.drawText(glyph, 21f, 25f, text)
+        canvas.restore()
         return bitmap
     }
 

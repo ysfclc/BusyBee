@@ -354,6 +354,7 @@ class DriverAppCaptureService : Service() {
                 null,
                 handler
             )
+            captureRunning = display != null
         } catch (_: SecurityException) {
             stopCapture()
         } catch (_: Exception) {
@@ -443,6 +444,7 @@ class DriverAppCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        captureRunning = false
         display?.release()
         display = null
         imageReader?.setOnImageAvailableListener(null, null)
@@ -459,6 +461,7 @@ class DriverAppCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        captureRunning = false
         display?.release()
         imageReader?.close()
         val activeProjection = projection
@@ -469,6 +472,10 @@ class DriverAppCaptureService : Service() {
     }
 
     companion object {
+        @Volatile
+        var captureRunning: Boolean = false
+            private set
+
         const val ACTION_START = "com.ysfclc.busybee.action.START_DRIVER_CAPTURE"
         const val ACTION_STOP = "com.ysfclc.busybee.action.STOP_DRIVER_CAPTURE"
         const val EXTRA_RESULT_CODE = "projection_result_code"

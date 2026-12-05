@@ -92,6 +92,25 @@ class MapSpatialDataTest {
     }
 
     @Test
+    fun parsesTaxiRepairBankAndAccommodationPlaces() {
+        val result = MapPlaceLookup.parse(
+            """{"elements":[
+                {"type":"node","id":501,"lat":50.061,"lon":19.937,"tags":{"amenity":"taxi","name":"Taxi Rank"}},
+                {"type":"way","id":502,"center":{"lat":50.062,"lon":19.938},"tags":{"shop":"car_repair","name":"Auto Service"}},
+                {"type":"node","id":503,"lat":50.063,"lon":19.939,"tags":{"amenity":"atm","operator":"Bankomat"}},
+                {"type":"relation","id":504,"center":{"lat":50.064,"lon":19.940},"tags":{"tourism":"hotel","name":"Hotel Central"}}
+            ]}"""
+        )
+        assertEquals(
+            listOf(MapPlaceKind.TAXI, MapPlaceKind.CAR_REPAIR, MapPlaceKind.BANK, MapPlaceKind.HOTEL),
+            result.map { it.kind }
+        )
+        assertEquals("Taxi Rank", result[0].label)
+        assertEquals("Auto Service", result[1].label)
+        assertEquals("Hotel Central", result[3].label)
+    }
+
+    @Test
     fun overpassQueryRequestsDriverRelevantAmenitiesAndShops() {
         val query = MapPlaceLookup.query(50.061, 19.937)
         assertTrue(query.contains("charging_station"))
@@ -99,6 +118,9 @@ class MapSpatialDataTest {
         assertTrue(query.contains("pharmacy"))
         assertTrue(query.contains("restaurant"))
         assertTrue(query.contains("supermarket"))
+        assertTrue(query.contains("taxi"))
+        assertTrue(query.contains("car_repair"))
+        assertTrue(query.contains("tourism"))
         assertTrue(query.contains("out center tags"))
     }
 
@@ -128,6 +150,7 @@ class MapSpatialDataTest {
         assertTrue(query.contains("relation(around:"))
         assertTrue(query.contains("""["addr:housenumber"]"""))
         assertTrue(query.contains("""["entrance"]"""))
+        assertTrue(query.contains("""["amenity"~"""))
         assertTrue(query.contains("out center tags"))
     }
 }
