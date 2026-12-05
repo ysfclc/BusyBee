@@ -215,6 +215,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { stopService(Intent(this,DriverAppCaptureService::class.java)) }
         CrashDiagnostics.install(this)
         CrashDiagnostics.record(this, "activity:onCreate")
         commands=DriverCommandStore(this);mirror=DriverMirrorStore(this)
