@@ -2209,6 +2209,115 @@ class MainActivity : AppCompatActivity() {
         })
         return root
     }
+    private fun buildInstalledAppsManagerCard(): View {
+        val box = card()
+        box.addView(label("APP SOURCE CONTROLS", 10f, MINT, true))
+        box.addView(label(
+            "Only enabled apps can contribute notification content. Android notification access is still required. Uber/Bolt visible-screen reading has a separate per-app switch. Other screen-understanding adapters are not connected yet.",
+            9f, MUTED, false
+        ).apply { setPadding(0, dp(5), 0, dp(9)) })
+        box.addView(action(
+            if (notificationAccessEnabled()) "ANDROID NOTIFICATION ACCESS · ENABLED" else "GRANT ANDROID NOTIFICATION ACCESS",
+            false
+        ) {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }, LinearLayout.LayoutParams(-1, dp(38)))
+
+        val search = field("Find an installed app", "")
+        box.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(list)
+        val installed = ConnectedAppCatalog.installedLaunchableApps(this)
+
+        fun render(query: String) {
+            list.removeAllViews()
+            val matches = installed.filter {
+                query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true)
+            }
+            if (matches.isEmpty()) {
+                list.addView(label("No matching launchable apps were found.", 10f, MUTED, false))
+                return
+            }
+            matches.forEach { app ->
+                val packageName = app.packageName
+                val notificationsOn = ConnectedAppStore.isNotificationCaptureEnabled(this, packageName)
+                val hasUiAdapter = ConnectedAppStore.supportsLiveTextObservation(packageName)
+                val uiOn = hasUiAdapter && ConnectedAppStore.isAccessibilityCaptureEnabled(this, packageName)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(9), 0, dp(9))
+                }
+                val appIcon = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull())
+                    contentDescription = app.label
+                }
+                row.addView(appIcon, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
+                val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                details.addView(label(app.label, 11f, WHITE, true))
+                val subtitle = when {
+                    hasUiAdapter -> "Notifications " + (if (notificationsOn) "on" else "off") +
+                        " · visible UI " + (if (uiOn) "on" else "off")
+                    ConnectedAppStore.supportsGroupScopedNotifications(packageName) ->
+                        "Group discovery · message previews only for individually enabled groups"
+                    packageName == "com.waze" || packageName == "com.google.android.apps.maps" ->
+                        "Navigation Connect not connected · notification signals are optional"
+                    else -> "Notification signals only · app-specific screen understanding not connected"
+                }
+                details.addView(label(subtitle, 8f, MUTED, false).apply {
+                    setPadding(0, dp(3), 0, 0)
+                    maxLines = 2
+                })
+                details.addView(label(packageName, 7f, MUTED, false).apply { setPadding(0, dp(2), 0, 0) })
+                row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(action(if (notificationsOn) "PAUSE" else "ENABLE", notificationsOn) {
+                    ConnectedAppStore.setNotificationCaptureEnabled(this, packageName, !notificationsOn)
+                    showTab("SOURCES")
+                }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
+                box.addView(row)
+
+                if (hasUiAdapter) {
+                    val uiRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(48), 0, 0, dp(7))
+                    }
+                    val state = if (isDriverAppLiveListenerEnabled()) {
+                        if (uiOn) "Live UI reading enabled for this app" else "Live UI reading paused for this app"
+                    } else "Android Accessibility permission required"
+                    uiRow.addView(label(state, 8f, if (uiOn && isDriverAppLiveListenerEnabled()) MINT else AMBER, false),
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                    uiRow.addView(action(if (uiOn) "UI OFF" else "UI ON", uiOn) {
+                        ConnectedAppStore.setAccessibilityCaptureEnabled(this, packageName, !uiOn)
+                        showTab("SOURCES")
+                    }, LinearLayout.LayoutParams(dp(72), dp(34)))
+                    box.addView(uiRow)
+                } else if (ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
+                    box.addView(action("MANAGE GROUPS", false) {
+                        showTab("DRIVER HUB")
+                    }, LinearLayout.LayoutParams(-1, dp(34)).apply {
+                        leftMargin = dp(48)
+                        bottomMargin = dp(6)
+                    })
+                }
+                box.addView(divider())
+            }
+            box.addView(label(matches.size.toString() + " launchable app(s) visible to BusyBee · new app sources default off", 8f, MUTED, false)
+                .apply { setPadding(0, dp(8), 0, 0) })
+        }
+
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                render(text?.toString().orEmpty())
+            }
+            override fun afterTextChanged(editable: Editable?) = Unit
+        })
+        render("")
+        return box
+    }
+
     private fun sourceRow(parent:LinearLayout,name:String,detail:String,status:String){
         val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(9),0,dp(9))}
         val healthy=status.startsWith("LIVE") || status.startsWith("ACTIVE") || status.startsWith("ENABLED") || status.startsWith("ALLOWED") || status.startsWith("PERMISSION GRANTED") || status=="USER SELECTED"
