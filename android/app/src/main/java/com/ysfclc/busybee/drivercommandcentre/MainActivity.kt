@@ -878,6 +878,8 @@ class MainActivity : AppCompatActivity() {
             orientation=LinearLayout.VERTICAL
             gravity=Gravity.CENTER
         }
+        threeDButton=action(if(tilted)"3D" else "2D",false){toggleMapTilt()}
+        side.addView(threeDButton,LinearLayout.LayoutParams(dp(46),dp(42)).apply { bottomMargin=dp(8) })
         side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"My location",true){
             followLocation=true
             val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
@@ -1258,6 +1260,26 @@ class MainActivity : AppCompatActivity() {
         }
         summary.text="⚠ " + latest.headline + " · " + ageLabel
         summary.visibility=View.VISIBLE
+    }
+
+    private fun toggleMapTilt() {
+        if(!mapStyleState.isReady) {
+            mapStatus?.text="● LOADING"
+            return
+        }
+        tilted=!tilted
+        val current=map?.cameraPosition
+        if(current!=null) {
+            map?.animateCamera(CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder()
+                    .target(current.target?:KRAKOW)
+                    .zoom(current.zoom)
+                    .bearing(current.bearing)
+                    .tilt(if(tilted)55.0 else 0.0)
+                    .build()
+            ),350)
+        }
+        threeDButton?.text=if(tilted)"3D" else "2D"
     }
 
     private fun updateDriverLocation(location:Location) {
