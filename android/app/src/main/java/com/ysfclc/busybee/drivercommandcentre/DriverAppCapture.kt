@@ -29,11 +29,9 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * A user-started, Android system-approved bridge for reading visible Uber/Bolt
- * Driver screens. Frames are OCR'd locally; screenshots are never persisted or
- * uploaded. Extracted text and a rule-based parser-confidence hint are retained
- * for review; that hint is not a factual accuracy probability. Nothing enters earnings
- * until the driver confirms the values.
+ * Legacy whole-display MediaProjection capture. Start is intentionally disabled:
+ * the old mirror could include unrelated apps and had no trustworthy package identity.
+ * Kept only so an old running service can be stopped and its historical rows migrated.
  */
 data class NativeDriverObservation(
     val id: Long = 0,
