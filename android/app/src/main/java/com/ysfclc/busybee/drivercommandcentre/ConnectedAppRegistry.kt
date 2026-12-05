@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import java.util.Locale
 
 data class InstalledConnectedApp(
     val packageName: String,
@@ -40,7 +41,7 @@ object ConnectedAppCatalog {
                 .ifBlank { packageName }
             InstalledConnectedApp(packageName, label)
         }.distinctBy { it.packageName }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }.thenBy { it.packageName })
+            .sortedWith(compareBy<InstalledConnectedApp> { it.label.lowercase(Locale.ROOT) }.thenBy { it.packageName })
     }
 
     @Suppress("DEPRECATION")
