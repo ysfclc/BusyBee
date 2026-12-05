@@ -706,22 +706,47 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMapLayersDialog() {
-        val names=arrayOf(
-            "Fuel","Parking","EV charging","Food & drink","Healthcare","Toilets",
-            "Roadworks","Hazards","Driver reports"
+        if(selectedTab!="DRIVE") showTab("MAP")
+        val panel=mapSearchPanel ?: return
+        val results=mapSearchResults ?: return
+        panel.visibility=View.VISIBLE
+        mapSearchTitle?.text="MAP LAYERS"
+        results.removeAllViews()
+        val layers=listOf(
+            "Fuel" to "Fuel stations and services",
+            "Parking" to "Car parks and parking areas",
+            "EV charging" to "Charging locations",
+            "Food & drink" to "Restaurants, cafes and shops",
+            "Healthcare" to "Pharmacies and healthcare",
+            "Toilets" to "Public toilets",
+            "Roadworks" to "Mapped construction and roadworks",
+            "Hazards" to "Mapped road hazards",
+            "Driver reports" to "Reports submitted by drivers"
         )
-        val checked=BooleanArray(names.size) { selectedLayers.contains(names[it]) }
-        AlertDialog.Builder(this)
-            .setTitle("Map layers")
-            .setMultiChoiceItems(names,checked) { _, which, enabled ->
-                if(enabled) selectedLayers.add(names[which]) else selectedLayers.remove(names[which])
+        layers.forEach { (name,description) ->
+            val enabled=selectedLayers.contains(name)
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(2),dp(8),dp(2),dp(8))
+            }
+            val details=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            details.addView(label(name,11f,WHITE,true))
+            details.addView(label(description,8f,MUTED,false).apply { setPadding(0,dp(2),0,0) })
+            row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action(if(enabled)"ON" else "OFF",enabled) {
+                if(selectedLayers.contains(name)) selectedLayers.remove(name) else selectedLayers.add(name)
                 persistMapLayerPreferences()
                 renderRoadEvents()
                 renderMapPlaces(force=true)
                 updateMapSummary()
-            }
-            .setPositiveButton("Done",null)
-            .show()
+                showMapLayersDialog()
+            },LinearLayout.LayoutParams(dp(66),dp(36)))
+            results.addView(row)
+            results.addView(divider())
+        }
+        results.addView(label("Map data remains limited to the sources described in Sources. A visible layer is not a promise of live traffic coverage.",8f,MUTED,false)
+            .apply { setPadding(0,dp(8),0,dp(5)) })
     }
 
     private fun mapQuickLayerChip(layer:String,title:String):TextView {
@@ -833,7 +858,10 @@ class MainActivity : AppCompatActivity() {
             "Fuel" to "Fuel",
             "Parking" to "Parking",
             "EV charging" to "Charging",
-            "Food & drink" to "Food"
+            "Food & drink" to "Food",
+            "Roadworks" to "Works",
+            "Hazards" to "Hazards",
+            "Driver reports" to "Reports"
         ).forEach { (layer,title) ->
             quickFilterRow.addView(mapQuickLayerChip(layer,title),
                 LinearLayout.LayoutParams(-2,dp(38)).apply { marginEnd=dp(7) })
