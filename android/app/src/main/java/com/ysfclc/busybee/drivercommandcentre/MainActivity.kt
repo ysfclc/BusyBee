@@ -33,6 +33,7 @@ import android.speech.tts.TextToSpeech
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.inputmethod.InputMethodManager
 import android.view.View
 import android.util.Log
 import android.widget.ArrayAdapter
@@ -155,6 +156,9 @@ class MainActivity : AppCompatActivity() {
     private var vehicleProfileSummary:TextView?=null
     private var mapStatus:TextView?=null
     private var mapSummary:TextView?=null
+    private var mapSearchPanel:LinearLayout?=null
+    private var mapSearchResults:LinearLayout?=null
+    private var mapSearchTitle:TextView?=null
     private var weatherSummary="Weather feed not checked"
     private var weatherText:TextView?=null
     private var pendingCapturePlatform = "Uber"
@@ -825,6 +829,37 @@ class MainActivity : AppCompatActivity() {
             setMargins(dp(10),dp(91),dp(10),0)
         })
 
+        val searchPanel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(13),dp(11),dp(13),dp(11))
+            background=rounded(palette.overlay,20)
+            elevation=dp(12).toFloat()
+            visibility=View.GONE
+        }
+        val searchHeader=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+        }
+        mapSearchTitle=label("PLACES NEAR YOU",10f,MINT,true)
+        searchHeader.addView(mapSearchTitle,LinearLayout.LayoutParams(0,-2,1f))
+        searchHeader.addView(action("CLOSE",false){
+            mapSearchPanel?.visibility=View.GONE
+        },LinearLayout.LayoutParams(dp(64),dp(32)))
+        searchPanel.addView(searchHeader)
+        val resultsScroll=ScrollView(this).apply {
+            isVerticalScrollBarEnabled=false
+            overScrollMode=View.OVER_SCROLL_NEVER
+        }
+        mapSearchResults=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        resultsScroll.addView(mapSearchResults)
+        searchPanel.addView(resultsScroll,LinearLayout.LayoutParams(-1,0,1f).apply { topMargin=dp(6) })
+        searchPanel.addView(label("Search results from OpenStreetMap · choose a place to calculate a route",8f,MUTED,false)
+            .apply { setPadding(0,dp(6),0,0) })
+        mapSearchPanel=searchPanel
+        frame.addView(searchPanel,FrameLayout.LayoutParams(-1,dp(330),Gravity.TOP).apply {
+            setMargins(dp(10),dp(139),dp(10),0)
+        })
+
         val side=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             gravity=Gravity.CENTER
@@ -940,76 +975,133 @@ class MainActivity : AppCompatActivity() {
 
     private fun planRoute(query:String) {
         if(!mapStyleState.isReady) {
-            routeSummary?.text="Map is still loading. Try again in a moment."
-            routeSummary?.visibility=View.VISIBLE
+            showMapSearchMessage("MAP IS STILL LOADING","Try again in a moment.")
             return
         }
         if(query.isBlank()) {
-            Toast.makeText(this,"Enter a destination first.",Toast.LENGTH_SHORT).show()
+            showMapSearchMessage("SEARCH FOR A PLACE","Enter a business name, address or destination.")
             return
         }
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
         val origin=fix?.let { LatLng(it.latitude,it.longitude) }
         if(origin==null) {
-            routeSummary?.text="Waiting for a fresh GPS fix. Tap LOCATE and try again."
-            routeSummary?.visibility=View.VISIBLE
+            showMapSearchMessage("WAITING FOR GPS","A fresh location is needed to search near you.")
             requestLocation()
             return
         }
-        routeSummary?.text="Searching destinations near your current location…"
-        routeSummary?.visibility=View.VISIBLE
+        routeDestinationInput?.clearFocus()
+        runCatching {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(routeDestinationInput?.windowToken,0)
+        }
+        showMapSearchMessage("SEARCHING NEAR YOU","Searching places in Poland…")
         worker.execute {
             try {
                 val candidates=RoutePlanner.searchDestinations(query,origin)
-                require(candidates.isNotEmpty()) { "No matching destination was found in Poland" }
                 uiCallbacks.post {
-                    val chooseDestination: (Int)->Unit = { selected ->
-                        val candidate=candidates[selected]
-                        routeSummary?.text="Calculating road routes to ${candidate.displayName}…"
-                        routeSummary?.visibility=View.VISIBLE
-                        worker.execute {
-                            try {
-                                val plans=RoutePlanner.planAlternatives(origin,candidate)
-                                uiCallbacks.post {
-                                    val labels=plans.mapIndexed { index, plan ->
-                                        val kind=if(index==0)"FASTEST" else "ALTERNATIVE $index"
-                                        String.format(Locale.US,"%s · %.1f km · %.0f min",kind,plan.distanceKm,plan.durationMinutes)
-                                    }.toTypedArray()
-                                    if(plans.size==1) displayRoute(plans.first(),origin,"FASTEST")
-                                    else AlertDialog.Builder(this)
-                                        .setTitle("Choose route · ETA excludes live traffic")
-                                        .setItems(labels) { _, routeIndex ->
-                                            displayRoute(plans[routeIndex],origin,if(routeIndex==0)"FASTEST" else "ALTERNATIVE $routeIndex")
-                                        }
-                                        .setNegativeButton("Cancel",null)
-                                        .show()
-                                }
-                            } catch(error:Exception) {
-                                uiCallbacks.post {
-                                    routeSummary?.text="Route unavailable: ${error.javaClass.simpleName}. Check connection and try again."
-                                    mapStatus?.text="● ROUTING UNAVAILABLE"
-                                }
-                            }
-                        }
+                    if(candidates.isEmpty()) {
+                        showMapSearchMessage("NO MATCHES","Try a more specific business name or address.")
+                    } else {
+                        showDestinationSearchResults(candidates,origin)
                     }
-                    if(candidates.size==1) chooseDestination(0)
-                    else AlertDialog.Builder(this)
-                        .setTitle("Choose destination")
-                        .setItems(candidates.map { it.displayName }.toTypedArray()) { _, selected -> chooseDestination(selected) }
-                        .setNegativeButton("Cancel",null)
-                        .show()
                 }
             } catch(error:Exception) {
                 uiCallbacks.post {
-                    routeSummary?.text="Destination search failed: ${error.javaClass.simpleName}"
-                    mapStatus?.text="● SEARCH UNAVAILABLE"
+                    showMapSearchMessage("SEARCH UNAVAILABLE",
+                        error.message?.take(150) ?: "Check your connection and try again.")
                 }
             }
         }
     }
 
+    private fun showMapSearchMessage(title:String,detail:String) {
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text=title
+        mapSearchResults?.removeAllViews()
+        mapSearchResults?.addView(label(detail,11f,WHITE,false).apply {
+            setPadding(dp(3),dp(15),dp(3),dp(15))
+        })
+    }
+
+    private fun showDestinationSearchResults(candidates:List<DestinationCandidate>,origin:LatLng) {
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text="PLACES · " + candidates.size
+        val results=mapSearchResults ?: return
+        results.removeAllViews()
+        candidates.forEachIndexed { index,candidate ->
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(2),dp(10),dp(2),dp(10))
+            }
+            val details=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            val placeName=candidate.displayName.substringBefore(",").trim().ifBlank { candidate.displayName }
+            val address=candidate.displayName.removePrefix(placeName).trim().trimStart(',')
+            val distanceKm=RoutePlanner.distanceMeters(origin,candidate.location)/1000.0
+            details.addView(label(placeName,12f,WHITE,true))
+            details.addView(label(
+                (address.ifBlank { "OpenStreetMap place result" }) +
+                    String.format(Locale.US," · %.1f km away",distanceKm),
+                8f,MUTED,false
+            ).apply { setPadding(0,dp(3),0,0);maxLines=2 })
+            row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action("ROUTE",true) {
+                calculateRouteOptions(candidate,origin)
+            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(7) })
+            results.addView(row)
+            results.addView(divider())
+        }
+    }
+
+    private fun calculateRouteOptions(candidate:DestinationCandidate,origin:LatLng) {
+        showMapSearchMessage("CALCULATING ROUTES","Finding road routes to " + candidate.displayName.substringBefore(",") + "…")
+        worker.execute {
+            try {
+                val plans=RoutePlanner.planAlternatives(origin,candidate)
+                uiCallbacks.post {
+                    if(plans.size==1) {
+                        mapSearchPanel?.visibility=View.GONE
+                        displayRoute(plans.first(),origin,"FASTEST")
+                    } else showRouteOptions(plans,origin)
+                }
+            } catch(error:Exception) {
+                uiCallbacks.post {
+                    showMapSearchMessage("ROUTE UNAVAILABLE",
+                        error.message?.take(150) ?: "Check the connection and try again.")
+                }
+            }
+        }
+    }
+
+    private fun showRouteOptions(plans:List<RoutePlan>,origin:LatLng) {
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text="CHOOSE A ROUTE"
+        val results=mapSearchResults ?: return
+        results.removeAllViews()
+        plans.forEachIndexed { index,plan ->
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(3),dp(10),dp(3),dp(10))
+            }
+            val title=if(index==0)"FASTEST" else "ALTERNATIVE " + index
+            row.addView(label(title,10f,MINT,true))
+            row.addView(label(
+                String.format(Locale.US,"%.1f km  ·  %.0f min",plan.distanceKm,plan.durationMinutes),
+                14f,WHITE,true
+            ).apply { setPadding(0,dp(3),0,dp(2)) })
+            row.addView(label("ROUTE ESTIMATE · NO LIVE TRAFFIC DATA",8f,AMBER,true))
+            row.addView(action("USE THIS ROUTE",true) {
+                mapSearchPanel?.visibility=View.GONE
+                displayRoute(plan,origin,title)
+            },LinearLayout.LayoutParams(-1,dp(38)).apply { topMargin=dp(7) })
+            results.addView(row)
+            results.addView(divider())
+        }
+    }
+
     private fun displayRoute(plan:RoutePlan,origin:LatLng,kind:String) {
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
+        mapSearchPanel?.visibility=View.GONE
         stopNavigation("Route ready",announce=false)
         routePolyline?.let { map?.removeAnnotation(it) }
         routeMarkers.forEach { map?.removeAnnotation(it) };routeMarkers.clear()
