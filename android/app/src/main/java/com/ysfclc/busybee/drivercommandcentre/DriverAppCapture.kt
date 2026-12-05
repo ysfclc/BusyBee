@@ -296,69 +296,10 @@ class DriverAppCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopCapture()
-            return START_NOT_STICKY
-        }
-        if (intent?.action != ACTION_START) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        platform = intent.getStringExtra(EXTRA_PLATFORM)?.trim()?.take(60)?.takeIf { it.isNotBlank() } ?: "Uber"
-
-        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-        val resultData = if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent
-        }
-        if (resultData == null || resultCode == 0) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        createChannel()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-
-        try {
-            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projection = manager.getMediaProjection(resultCode, resultData)
-            val metrics = resources.displayMetrics
-            val width = metrics.widthPixels.coerceAtLeast(1)
-            val height = metrics.heightPixels.coerceAtLeast(1)
-            imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-            imageReader?.setOnImageAvailableListener(::readLatestFrame, handler)
-            projection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopCapture()
-                }
-            }, handler)
-            display = projection?.createVirtualDisplay(
-                "BusyBee-$platform-DriverScreen",
-                width,
-                height,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader?.surface,
-                null,
-                handler
-            )
-        } catch (_: SecurityException) {
-            stopCapture()
-        } catch (_: Exception) {
-            stopCapture()
-        }
+        // This legacy MediaProjection implementation mirrors the whole display.
+        // It cannot prove which app produced a frame, so it must not ingest content.
+        stopCapture()
+        stopSelf()
         return START_NOT_STICKY
     }
 
