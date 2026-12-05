@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.RectF
 import org.json.JSONObject
@@ -316,8 +315,14 @@ internal object MapMarkerArtwork {
         canvas.restore()
 
         if (rotationDegrees.isFinite() && kotlin.math.abs(rotationDegrees) >= 0.5f) {
-            val matrix = Matrix().apply { postRotate(rotationDegrees, size / 2f, size / 2f) }
-            return Bitmap.createBitmap(bitmap, 0, 0, size, size, matrix, true).also { bitmap.recycle() }
+            val rotated = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val rotatedCanvas = Canvas(rotated)
+            rotatedCanvas.translate(size / 2f, size / 2f)
+            rotatedCanvas.rotate(rotationDegrees)
+            rotatedCanvas.translate(-size / 2f, -size / 2f)
+            rotatedCanvas.drawBitmap(bitmap, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            bitmap.recycle()
+            return rotated
         }
         return bitmap
     }
