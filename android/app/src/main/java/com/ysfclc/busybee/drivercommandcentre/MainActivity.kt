@@ -2532,7 +2532,7 @@ class MainActivity : AppCompatActivity() {
                     ConnectedAppStore.setNotificationCaptureEnabled(this, packageName, !notificationsOn)
                     showTab("SOURCES")
                 }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
-                box.addView(row)
+                list.addView(row)
 
                 if (hasUiAdapter) {
                     val uiRow = LinearLayout(this).apply {
@@ -2549,18 +2549,18 @@ class MainActivity : AppCompatActivity() {
                         ConnectedAppStore.setAccessibilityCaptureEnabled(this, packageName, !uiOn)
                         showTab("SOURCES")
                     }, LinearLayout.LayoutParams(dp(72), dp(34)))
-                    box.addView(uiRow)
+                    list.addView(uiRow)
                 } else if (ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
-                    box.addView(action("MANAGE GROUPS", false) {
+                    list.addView(action("MANAGE GROUPS", false) {
                         showTab("DRIVER HUB")
                     }, LinearLayout.LayoutParams(-1, dp(34)).apply {
                         leftMargin = dp(48)
                         bottomMargin = dp(6)
                     })
                 }
-                box.addView(divider())
+                list.addView(divider())
             }
-            box.addView(label(matches.size.toString() + " launchable app(s) visible to BusyBee · new app sources default off", 8f, MUTED, false)
+            list.addView(label(matches.size.toString() + " launchable app(s) visible to BusyBee · new app sources default off", 8f, MUTED, false)
                 .apply { setPadding(0, dp(8), 0, 0) })
         }
 
