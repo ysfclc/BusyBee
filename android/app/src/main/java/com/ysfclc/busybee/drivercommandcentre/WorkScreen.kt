@@ -410,31 +410,68 @@ private fun SearchBox(value: String, onValueChange: (String) -> Unit, label: Str
 @Composable
 private fun ObservationCard(value: NativeDriverObservation, onReview: (NativeDriverObservation) -> Unit, onDelete: () -> Unit) {
     val colors = LocalBusyBeeColors.current
+    val unscopedLegacy = value.captureScope == "UNSCOPED_LEGACY_FULL_DISPLAY"
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill("Needs review", colors.surfaceSunken, colors.warning)
+            StatusPill(
+                if (unscopedLegacy) "Unverified legacy" else "Needs review",
+                colors.surfaceSunken,
+                colors.warning
+            )
             Spacer(Modifier.weight(1f))
-            Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            Text(
+                if (unscopedLegacy) "Unknown app scope" else value.platform,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary
+            )
         }
         Spacer(Modifier.height(BusyBeeSpace.x3))
-        Text("Unclassified screen evidence", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+        Text(
+            if (unscopedLegacy) "Full-display capture · source app unknown" else "Unclassified screen evidence",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary
+        )
         Spacer(Modifier.height(BusyBeeSpace.x1))
-        Text(value.visibleText.take(260), style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Text(
+            if (unscopedLegacy) {
+                "Content hidden. This legacy capture mirrored the entire display and may contain another app's information. It cannot be used as driver-app evidence."
+            } else {
+                value.visibleText.take(260)
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textSecondary,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis
+        )
         Spacer(Modifier.height(BusyBeeSpace.x2))
         Text(
-            "${if (value.sourceType == "ACCESSIBILITY_UI") "Live screen text" else "Screen OCR"} · ${timeLabel(value.capturedAt)}",
+            if (unscopedLegacy) "Legacy full-display OCR · " + timeLabel(value.capturedAt)
+            else (if (value.sourceType == "ACCESSIBILITY_UI") "Package-filtered live UI text" else "Screen OCR") + " · " + timeLabel(value.capturedAt),
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary
         )
-        Text("Parser signal: ${String.format(Locale.ROOT, "%.0f%%", value.parseConfidence * 100)} · heuristic, verify values", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        if (!unscopedLegacy) {
+            Text(
+                "Parser signal: " + String.format(Locale.ROOT, "%.0f%%", value.parseConfidence * 100) + " · heuristic, verify values",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary
+            )
+        }
         Spacer(Modifier.height(BusyBeeSpace.x3))
         Row(horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)) {
-            Button(
-                onClick = { onReview(value) },
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = BusyBeeSpace.x8),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.accentContrast)
-            ) { Text("Review details") }
-            OutlinedButton(onClick = onDelete, modifier = Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8)) { Text("Delete") }
+            if (!unscopedLegacy) {
+                Button(
+                    onClick = { onReview(value) },
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = BusyBeeSpace.x8),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.accentContrast)
+                ) { Text("Review details") }
+            }
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = if (unscopedLegacy) Modifier.fillMaxWidth().defaultMinSize(minHeight = BusyBeeSpace.x8)
+                    else Modifier.defaultMinSize(minHeight = BusyBeeSpace.x8),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (unscopedLegacy) colors.danger else colors.textPrimary)
+            ) { Text(if (unscopedLegacy) "Delete unverified capture" else "Delete") }
         }
     }
 }
@@ -602,14 +639,25 @@ private fun ActivityOfferCard(value: DriverOffer) {
 @Composable
 private fun ActivityObservationCard(value: NativeDriverObservation) {
     val colors = LocalBusyBeeColors.current
+    val unscopedLegacy = value.captureScope == "UNSCOPED_LEGACY_FULL_DISPLAY"
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill("Unclassified evidence", colors.surfaceSunken, colors.warning)
+            StatusPill(
+                if (unscopedLegacy) "Unverified legacy" else "Unclassified evidence",
+                colors.surfaceSunken,
+                colors.warning
+            )
             Spacer(Modifier.weight(1f))
-            Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            Text(if (unscopedLegacy) "Unknown app scope" else value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         }
         Spacer(Modifier.height(BusyBeeSpace.x2))
-        Text(value.visibleText.take(180), style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(
+            if (unscopedLegacy) "Content hidden · full-display capture may include another app" else value.visibleText.take(180),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textSecondary,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
         Text(timeLabel(value.capturedAt), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
     }
 }
