@@ -177,7 +177,7 @@ This is a backend integration, not an Android-only SDK call. It requires a Googl
 
 For Poland, Google's current coverage table marks the traffic layer, driving directions/road snapping and pedestrian routes as available with good coverage. Coverage of Waze can differ. Supported minimum Android versions at the time of this record are Waze 5.15.5 for Navigation Connect, 5.20.0.2 for remaining-route reporting and 5.22 for route-deviation reporting; Google Maps 26.14 for Navigation Connect and 26.27 for remaining-route reporting. Google Maps route-deviation reporting is not supported.
 
-Navigation Connect is currently Preview. The setup requires billing to be enabled; usage is currently free during Preview, but this must be rechecked before production rollout and must not be treated as a permanent free-tier guarantee.
+Navigation Connect is currently Preview. Google states that API usage is free during Preview, but a billing-enabled Google Cloud project is still required. Standard trip telemetry updates every 60 seconds by default; high-frequency updates can be configured at 5 seconds. High-frequency updates, remaining-route reporting and route-deviation reporting trigger the Enterprise SKU, so those options must be treated as potentially billable after Preview. Do not assume Preview pricing is a permanent free tier.
 
 ### 5.2 Do not build on the retired Waze Transport SDK
 
@@ -261,7 +261,8 @@ Therefore:
 - Introduce a `PlaceSearchProvider` interface so the UI is independent of the geocoder.
 - For a low-cost prototype, retain user-submitted Nominatim queries only, with caching and proper attribution; show results in BusyBee's own result sheet.
 - For true search-as-you-type and richer business data, use a provider that explicitly supports it. Google Places SDK/API Autocomplete (New) supports programmatic predictions and custom result UI, but requires a Google Cloud project, API key, enabled billing, session tokens and field-mask/cost controls. A self-hosted Photon instance is an open-source OSM option with search-as-you-type, but requires operating the geocoder and its data; the public Photon demo is best-effort and has no uptime guarantee.
-- Do not call public Nominatim on every keystroke. Do not silently add an unlicensed or unreliable geocoder.
+- Do not call public Nominatim on every keystroke. Its public service has a maximum of one request per second and prohibits client-side autocomplete; cache user-submitted searches and keep the provider replaceable.
+- The current route calculation also uses the public OSRM demo endpoint. It is useful for prototyping but has no production SLA; before real driver reliance, use a properly hosted/licensed routing provider or operate the routing engine.
 
 ### 8.4 Map intelligence layers
 
