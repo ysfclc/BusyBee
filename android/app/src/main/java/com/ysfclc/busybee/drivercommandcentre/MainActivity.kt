@@ -765,7 +765,7 @@ class MainActivity : AppCompatActivity() {
         searchRow.addView(routeDestinationInput)
         searchRow.addView(action("GO",true){planRoute(routeDestinationInput?.text?.toString().orEmpty())},
             LinearLayout.LayoutParams(dp(52),dp(46)).apply { marginStart=dp(6) })
-        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Map layers",false){showMapLayersDialog()},
+        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.LAYERS),"Map layers",false){showMapLayersDialog()},
             LinearLayout.LayoutParams(dp(42),dp(46)).apply { marginStart=dp(5) })
         top.addView(searchRow)
 
