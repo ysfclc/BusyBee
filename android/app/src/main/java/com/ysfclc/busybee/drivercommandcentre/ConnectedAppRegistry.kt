@@ -69,6 +69,7 @@ object ConnectedAppCatalog {
  * narrower package-level gate.
  */
 object ConnectedAppStore {
+    const val ACTION_NOTIFICATION_CAPTURED = "com.ysfclc.busybee.ACTION_NOTIFICATION_CAPTURED"
     private const val PREFS = "busybee_connected_apps"
     private const val NOTIFICATIONS_PREFIX = "notifications:"
     private const val ACCESSIBILITY_PREFIX = "accessibility:"
