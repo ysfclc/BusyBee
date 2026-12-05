@@ -55,11 +55,29 @@ internal object WhatsAppNotificationParser {
 
 class PlatformNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        val packageName = sbn.packageName ?: return
+        if (!ConnectedAppStore.isNotificationCaptureEnabled(applicationContext, packageName)) return
         when {
-            RidePlatformPackages.platformFor(sbn.packageName) != null -> captureRidePlatformNotice(sbn)
-            sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b" ->
+            RidePlatformPackages.platformFor(packageName) != null -> captureRidePlatformNotice(sbn)
+            packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b" ->
                 captureSelectedWhatsAppGroup(sbn)
+            else -> captureSelectedAppNotification(sbn)
         }
+    }
+
+    private fun captureSelectedAppNotification(sbn: StatusBarNotification) {
+        val packageName = sbn.packageName ?: return
+        val extras = sbn.notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+        val body = listOf(
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+        ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\\n")
+        if (title.isBlank() && body.isBlank()) return
+
+        val appLabel = ConnectedAppCatalog.labelFor(applicationContext, packageName)
+        DriverCommandStore(applicationContext).captureNotice(appLabel, title, body, sbn.postTime)
     }
 
     private fun captureRidePlatformNotice(sbn: StatusBarNotification) {
