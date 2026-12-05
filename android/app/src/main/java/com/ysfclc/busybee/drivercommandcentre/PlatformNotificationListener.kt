@@ -1,6 +1,7 @@
 package com.ysfclc.busybee.drivercommandcentre
 
 import android.app.Notification
+import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -77,7 +78,12 @@ class PlatformNotificationListener : NotificationListenerService() {
         if (title.isBlank() && body.isBlank()) return
 
         val appLabel = ConnectedAppCatalog.labelFor(applicationContext, packageName)
-        DriverCommandStore(applicationContext).captureNotice(appLabel, title, body, sbn.postTime)
+        val captured = DriverCommandStore(applicationContext).captureNotice(appLabel, title, body, sbn.postTime)
+        if (captured) {
+            applicationContext.sendBroadcast(
+                Intent(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED).setPackage(applicationContext.packageName)
+            )
+        }
     }
 
     private fun captureRidePlatformNotice(sbn: StatusBarNotification) {
