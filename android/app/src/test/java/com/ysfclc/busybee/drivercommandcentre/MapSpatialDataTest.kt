@@ -64,6 +64,45 @@ class MapSpatialDataTest {
     }
 
     @Test
+    fun parsesDriverRelevantPlacesWithTheirOwnLayerCategories() {
+        val result = MapPlaceLookup.parse(
+            """{"elements":[
+                {"type":"way","id":401,"center":{"lat":50.061,"lon":19.937},"tags":{"amenity":"fuel","name":"Fuel Station"}},
+                {"type":"node","id":402,"lat":50.062,"lon":19.938,"tags":{"amenity":"parking","name":"Car Park","fee":"yes"}},
+                {"type":"node","id":403,"lat":50.063,"lon":19.939,"tags":{"amenity":"charging_station","operator":"Green Charge"}},
+                {"type":"node","id":404,"lat":50.064,"lon":19.940,"tags":{"amenity":"restaurant","name":"Lunch Stop","opening_hours":"Mo-Su 08:00-20:00"}},
+                {"type":"node","id":405,"lat":50.065,"lon":19.941,"tags":{"amenity":"pharmacy","name":"Apteka"}},
+                {"type":"node","id":406,"lat":50.066,"lon":19.942,"tags":{"amenity":"toilets"}},
+                {"type":"way","id":407,"center":{"lat":50.067,"lon":19.943},"tags":{"shop":"convenience","brand":"Corner Shop"}}
+            ]}"""
+        )
+        assertEquals(
+            listOf(
+                MapPlaceKind.FUEL, MapPlaceKind.PARKING, MapPlaceKind.CHARGING,
+                MapPlaceKind.FOOD, MapPlaceKind.HEALTH, MapPlaceKind.TOILETS,
+                MapPlaceKind.FOOD
+            ),
+            result.map { it.kind }
+        )
+        assertEquals("Fuel Station", result[0].label)
+        assertEquals("Green Charge", result[2].label)
+        assertTrue(result[1].detail.contains("Fee: yes"))
+        assertTrue(result[3].detail.contains("Mo-Su 08:00-20:00"))
+        assertEquals("Corner Shop", result[6].label)
+    }
+
+    @Test
+    fun overpassQueryRequestsDriverRelevantAmenitiesAndShops() {
+        val query = MapPlaceLookup.query(50.061, 19.937)
+        assertTrue(query.contains("charging_station"))
+        assertTrue(query.contains("parking"))
+        assertTrue(query.contains("pharmacy"))
+        assertTrue(query.contains("restaurant"))
+        assertTrue(query.contains("supermarket"))
+        assertTrue(query.contains("out center tags"))
+    }
+
+    @Test
     fun cameraHeadingSmoothingTakesTheShortestPathAcrossNorth() {
         assertEquals(0.0, NavigationCameraMath.smoothBearing(350.0, 10.0, 0.5), 0.0001)
         assertEquals(0.0, NavigationCameraMath.smoothBearing(10.0, 350.0, 0.5), 0.0001)

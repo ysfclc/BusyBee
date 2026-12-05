@@ -14,7 +14,16 @@ import java.net.URL
 import java.util.Locale
 import kotlin.math.*
 
-internal enum class MapPlaceKind { BUILDING, ENTRANCE }
+internal enum class MapPlaceKind(val layer: String, val categoryLabel: String) {
+    BUILDING("Buildings", "Building"),
+    ENTRANCE("Entrances", "Entrance"),
+    FUEL("Fuel", "Fuel"),
+    PARKING("Parking", "Parking"),
+    CHARGING("EV charging", "EV charging"),
+    FOOD("Food & drink", "Food & drink"),
+    HEALTH("Healthcare", "Healthcare"),
+    TOILETS("Toilets", "Toilet")
+}
 
 internal object RoadNamePolicy {
     fun fields(language: String): List<String> =
@@ -56,11 +65,13 @@ internal object MapPlaceLookup {
             "relation(around:$radius,$lat,$lon)[\"building\"][\"addr:housenumber\"];" +
             "node(around:$radius,$lat,$lon)[\"entrance\"];" +
             "node(around:$radius,$lat,$lon)[\"door\"];" +
+            "nwr(around:$radius,$lat,$lon)[\"amenity\"~\"^(fuel|parking|charging_station|restaurant|cafe|fast_food|pharmacy|hospital|clinic|toilets)$\"];" +
+            "nwr(around:$radius,$lat,$lon)[\"shop\"~\"^(convenience|supermarket)$\"];" +
             ");out center tags;"
     }
 
-    fun fetch(latitude: Double, longitude: Double): List<MapPlaceFeature> {
-        val body = "data=" + java.net.URLEncoder.encode(query(latitude, longitude), "UTF-8")
+    fun fetch(latitude: Double, longitude: Double, radiusMeters: Int = 900): List<MapPlaceFeature> {
+        val body = "data=" + java.net.URLEncoder.encode(query(latitude, longitude, radiusMeters), "UTF-8")
         val endpoints = listOf(
             "https://overpass-api.de/api/interpreter",
             "https://overpass.kumi.systems/api/interpreter"
@@ -144,9 +155,37 @@ internal object MapPlaceLookup {
                     tags.optString("wheelchair").takeIf { it.isNotBlank() }?.let { add("Wheelchair $it") }
                 }.joinToString(" · ")
                 output += MapPlaceFeature("node/$id", MapPlaceKind.ENTRANCE, LatLng(latitude, longitude), label, detail)
+            } else {
+                val amenity = tags.optString("amenity").trim().lowercase(Locale.ROOT)
+                val shop = tags.optString("shop").trim().lowercase(Locale.ROOT)
+                val kind = when {
+                    amenity == "fuel" -> MapPlaceKind.FUEL
+                    amenity == "parking" -> MapPlaceKind.PARKING
+                    amenity == "charging_station" -> MapPlaceKind.CHARGING
+                    amenity in setOf("restaurant", "cafe", "fast_food") || shop in setOf("convenience", "supermarket") -> MapPlaceKind.FOOD
+                    amenity in setOf("pharmacy", "hospital", "clinic") -> MapPlaceKind.HEALTH
+                    amenity == "toilets" -> MapPlaceKind.TOILETS
+                    else -> null
+                } ?: continue
+                val name = tags.optString("name:pl").trim()
+                    .ifBlank { tags.optString("name").trim() }
+                    .ifBlank { tags.optString("brand").trim() }
+                    .ifBlank { tags.optString("operator").trim() }
+                    .ifBlank { kind.categoryLabel }
+                val detail = buildList {
+                    add("OpenStreetMap place · ${kind.categoryLabel}")
+                    tags.optString("opening_hours").takeIf { it.isNotBlank() }?.let { add("Hours: $it") }
+                    tags.optString("fee").takeIf { it.isNotBlank() }?.let { add("Fee: $it") }
+                    tags.optString("wheelchair").takeIf { it.isNotBlank() }?.let { add("Wheelchair: $it") }
+                    tags.optString("addr:street").takeIf { it.isNotBlank() }?.let { street ->
+                        val number = tags.optString("addr:housenumber").trim()
+                        add("Address: " + street + if (number.isNotBlank()) " $number" else "")
+                    }
+                }.joinToString(" · ")
+                output += MapPlaceFeature("$type/$id", kind, LatLng(latitude, longitude), name, detail)
             }
         }
-        return output.distinctBy { it.id }.take(160)
+        return output.distinctBy { it.id }.take(240)
     }
 }
 

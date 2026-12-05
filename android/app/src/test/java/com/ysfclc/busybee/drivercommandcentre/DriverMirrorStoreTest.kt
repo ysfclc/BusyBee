@@ -63,6 +63,110 @@ class DriverMirrorStoreTest {
     }
 
     @Test
+    fun csvImportWithoutCurrencyRemainsUnknownAndIsExcludedFromPlnEarnings() {
+        val store = newStore()
+        try {
+            val row = mapOf(
+                "platform" to "Uber",
+                "record_type" to "completed_trip",
+                "gross" to "25.00",
+                "fees" to "3.00",
+                "bonus" to "1.00"
+            )
+            assertEquals(1 to 1, store.importRows("missing-currency.csv", listOf(row)))
+
+            val record = store.recent(10).single()
+            assertEquals("", record.currency)
+            assertEquals(1, store.summary().trips)
+            assertEquals(null, store.summary().gross)
+            assertEquals(null, store.summary().knownNet)
+            assertEquals(0, store.summary().nonPlnRecords)
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun csvImportRejectsMalformedCurrencyAndRollsBackEvidenceAndImport() {
+        val store = newStore()
+        try {
+            val row = mapOf(
+                "platform" to "Bolt",
+                "record_type" to "completed_trip",
+                "gross" to "25.00",
+                "currency" to "ZZZ"
+            )
+            assertThrows(IllegalArgumentException::class.java) {
+                store.importRows("bad-currency.csv", listOf(row))
+            }
+            assertEquals(0, store.summary().records)
+            assertEquals(0, store.summary().imports)
+            assertTrue(store.evidencePreview(10).isEmpty())
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun reviewedObservationDoesNotInferPlnWhenCurrencyIsUnknown() {
+        val store = newStore()
+        try {
+            val id = store.saveReviewedNativeObservation(
+                platform = "Uber",
+                recordType = "observation",
+                capturedAt = 1_796_000_000_000L,
+                visibleText = "Driver app screen with no verified event type",
+                gross = 18.50,
+                fees = null,
+                bonus = null,
+                distanceKm = null,
+                durationMinutes = null
+            )
+
+            val record = store.recent(10).single { it.id == id }
+            assertEquals("observation", record.type)
+            assertEquals("", record.currency)
+            assertEquals(18.50, record.gross!!, 0.001)
+            assertTrue(record.raw.contains("no verified event type"))
+            assertTrue(store.evidencePreview(10).any { it.contains("no verified event type") })
+            assertEquals(0, store.summary().trips)
+            assertEquals(null, store.summary().gross)
+            assertEquals(null, store.summary().knownNet)
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun reviewedRecordRejectsMalformedCurrencyInsteadOfNormalizingIt() {
+        val store = newStore()
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                store.saveReviewedNativeObservation(
+                    platform = "Bolt",
+                    recordType = "trip",
+                    capturedAt = 1_796_000_000_000L,
+                    visibleText = "Driver reviewed trip",
+                    gross = 12.0,
+                    fees = null,
+                    bonus = null,
+                    distanceKm = null,
+                    durationMinutes = null,
+                    currency = "PLN1"
+                )
+            }
+            assertEquals(0, store.summary().records)
+            assertTrue(store.evidencePreview(10).isEmpty())
+        } finally {
+            store.close()
+            RuntimeEnvironment.getApplication().deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun rollsBackImportBatchAndEvidenceWhenARowFailsMidTransaction() {
         val store = newStore()
         try {

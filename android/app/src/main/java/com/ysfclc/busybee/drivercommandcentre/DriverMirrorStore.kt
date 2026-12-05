@@ -35,6 +35,15 @@ data class DriverFinancialRow(
     val bonus: Double?
 )
 
+internal fun isIso4217CurrencyCode(value: String): Boolean {
+    if (value.length != 3 || value != value.uppercase(Locale.ROOT) || value == "XXX") return false
+    return try {
+        java.util.Currency.getInstance(value).currencyCode == value
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+}
+
 data class DriverFinancialTotals(
     val gross: Double?,
     val fees: Double?,
@@ -276,6 +285,10 @@ class DriverMirrorStore(context: Context) :
             rows.forEachIndexed { rowIndex, row ->
                 val platform = row["platform"].orEmpty().trim().ifBlank { "Unknown" }
                 val type = row["record_type"].orEmpty().trim().lowercase(Locale.ROOT).ifBlank { "unknown" }
+                val currency = row["currency"].orEmpty().trim().uppercase(Locale.ROOT)
+                require(currency.isBlank() || isIso4217CurrencyCode(currency)) {
+                    "Import row ${rowIndex + 1}: currency must be a valid ISO-4217 code or blank when unknown"
+                }
                 val raw = row.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" }
                 val fingerprint = sha256(listOf(platform.lowercase(Locale.ROOT), type, row["external_id"].orEmpty(), row["occurred_at"].orEmpty(), raw).joinToString("|"))
                 val evidence = ContentValues().apply {
@@ -300,7 +313,7 @@ class DriverMirrorStore(context: Context) :
                     put("gross", DriverCsv.number(row["gross"]))
                     put("fees", DriverCsv.number(row["fees"]))
                     put("bonus", DriverCsv.number(row["bonus"]))
-                    put("currency", row["currency"].orEmpty().ifBlank { "PLN" }.uppercase(Locale.ROOT))
+                    put("currency", currency)
                     put("status", row["status"])
                     put("raw", raw)
                     put("source_name", sourceName)
@@ -330,7 +343,7 @@ class DriverMirrorStore(context: Context) :
         bonus: Double?,
         distanceKm: Double?,
         durationMinutes: Double?,
-        currency: String = "PLN",
+        currency: String = "",
         pickup: String? = null,
         dropoff: String? = null,
         sourceName: String = "Android screen capture",
@@ -339,7 +352,7 @@ class DriverMirrorStore(context: Context) :
         val safePlatform = platform.trim().take(60)
         require(safePlatform.matches(Regex("[\\p{L}0-9 ._-]{2,60}"))) { "Enter a valid driver platform name" }
         val type = recordType.trim().lowercase(Locale.ROOT)
-        require(type in setOf("offer", "trip", "ride", "completed_trip", "payout", "adjustment")) {
+        require(type in setOf("observation", "offer", "trip", "ride", "completed_trip", "payout", "adjustment")) {
             "Choose a supported record type"
         }
         require(visibleText.isNotBlank()) { "Original screen evidence is missing" }
@@ -349,8 +362,12 @@ class DriverMirrorStore(context: Context) :
         require(parseConfidence == null || (parseConfidence.isFinite() && parseConfidence in 0.0..1.0)) {
             "Parser confidence must be between 0 and 1"
         }
-        val safeCurrency = currency.trim().uppercase(Locale.ROOT).ifBlank { "PLN" }
-        require(safeCurrency.matches(Regex("[A-Z]{3}"))) { "Use a three-letter currency code" }
+        // An empty value is the legacy schema's explicit "currency unknown" sentinel.
+        // Never silently turn an unlabelled amount into PLN.
+        val safeCurrency = currency.trim().uppercase(Locale.ROOT)
+        require(safeCurrency.isBlank() || isIso4217CurrencyCode(safeCurrency)) {
+            "Use a valid ISO-4217 currency code or leave it blank when unknown"
+        }
         val raw = visibleText.take(5000)
         val safePickup = pickup?.trim()?.take(180)?.takeIf { it.isNotBlank() }
         val safeDropoff = dropoff?.trim()?.take(180)?.takeIf { it.isNotBlank() }
@@ -431,7 +448,7 @@ class DriverMirrorStore(context: Context) :
         // Earnings include recognised PLN trip rows only; offers and other activity are not revenue.
         val financials = DriverFinancialSummaryCalculator.calculate(financialRows)
         val imports = scalar("SELECT COUNT(*) FROM imports").toInt()
-        val nonPln = scalar("SELECT COUNT(*) FROM records WHERE currency<>'PLN'").toInt()
+        val nonPln = scalar("SELECT COUNT(*) FROM records WHERE currency<>'' AND currency<>'PLN'").toInt()
         val platforms = mutableListOf<String>()
         db.rawQuery("SELECT DISTINCT platform FROM records ORDER BY platform", null).use { c ->
             while (c.moveToNext()) platforms.add(c.getString(0))

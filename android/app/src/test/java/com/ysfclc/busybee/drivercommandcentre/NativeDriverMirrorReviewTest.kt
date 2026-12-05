@@ -40,6 +40,7 @@ class NativeDriverMirrorReviewTest {
             bonus = 0.0,
             distanceKm = 8.4,
             durationMinutes = 23.0,
+            currency = "PLN",
             pickup = "Main Street 12, Kraków",
             dropoff = "Rynek Główny, Kraków",
             sourceName = "Android live UI listener",
@@ -70,7 +71,8 @@ class NativeDriverMirrorReviewTest {
             fees = null,
             bonus = null,
             distanceKm = null,
-            durationMinutes = null
+            durationMinutes = null,
+            currency = "PLN"
         )
 
         val summary = store.summary()
