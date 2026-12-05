@@ -77,7 +77,11 @@ class PlatformNotificationListener : NotificationListenerService() {
         ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n")
         if (title.isBlank() && body.isBlank()) return
 
-        val appLabel = ConnectedAppCatalog.labelFor(applicationContext, packageName)
+        val appLabel = when(packageName) {
+            "com.waze" -> "Waze"
+            "com.google.android.apps.maps" -> "Google Maps"
+            else -> ConnectedAppCatalog.labelFor(applicationContext, packageName)
+        }
         val captured = DriverCommandStore(applicationContext).captureNotice(appLabel, title, body, sbn.postTime)
         if (captured) {
             applicationContext.sendBroadcast(
