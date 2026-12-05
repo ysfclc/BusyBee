@@ -230,6 +230,7 @@ class MainActivity : AppCompatActivity() {
             uiCallbacks.post {
                 CrashDiagnostics.record(this,"map:ready")
                 map=instance
+                configureMapLibreOrnaments(instance)
                 instance.addOnCameraMoveStartedListener { reason ->
                     if(reason==MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                         followLocation=false
@@ -303,9 +304,23 @@ class MainActivity : AppCompatActivity() {
         if(::screenHost.isInitialized) {
             if(selectedTab=="DRIVE") updateMapChromePalette() else showTab(selectedTab)
         }
+        map?.let(::configureMapLibreOrnaments)
         if(map!=null) {
             if(activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
             else renderMapPlaces(force=true)
+        }
+    }
+
+    private fun configureMapLibreOrnaments(instance:MapLibreMap) {
+        // Keep MapLibre/OpenFreeMap attribution and logo above the floating route dock.
+        // The dock can grow when navigation instructions/actions are visible, so track its height.
+        val dockHeight=mapBottomChrome?.height?.takeIf { it>0 } ?: dp(82)
+        val bottomMargin=dockHeight+dp(10)
+        instance.uiSettings.apply {
+            setAttributionEnabled(true)
+            setAttributionMargins(dp(10),dp(10),dp(10),bottomMargin)
+            setLogoMargins(dp(10),dp(10),dp(10),bottomMargin)
+            setAttributionTintColor(if(daylightPhase==DaylightPhase.DAY) Color.DKGRAY else Color.WHITE)
         }
     }
 
@@ -834,6 +849,9 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0,dp(44),1f).apply { marginStart=dp(6) })
         bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(44)).apply { topMargin=dp(7) })
         mapBottomChrome=bottom
+        bottom.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            map?.let(::configureMapLibreOrnaments)
+        }
         frame.addView(bottom,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(10),0,dp(10),dp(10))
         })
