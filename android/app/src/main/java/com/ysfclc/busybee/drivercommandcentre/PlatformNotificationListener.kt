@@ -5,9 +5,9 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 /**
- * Exact package allowlist for ride apps. Notification capture is a fallback signal;
- * the primary app-data path is the driver's explicit native screen-capture bridge
- * or an approved provider API.
+ * Verified ride-app identities. Notifications from any other package pass through
+ * only when that exact package is enabled in ConnectedAppStore. Notification
+ * capture remains a limited signal, not proof of a provider API connection.
  */
 internal object RidePlatformPackages {
     fun platformFor(packageName: String): String? = when (packageName.lowercase()) {
