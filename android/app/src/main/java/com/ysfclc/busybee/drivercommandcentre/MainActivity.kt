@@ -664,7 +664,7 @@ class MainActivity : AppCompatActivity() {
     private fun showMapLayersDialog() {
         val names=arrayOf(
             "Fuel","Parking","EV charging","Food & drink","Healthcare","Toilets",
-            "Buildings","Entrances","Roadworks","Hazards","Driver reports"
+            "Roadworks","Hazards","Driver reports"
         )
         val checked=BooleanArray(names.size) { selectedLayers.contains(names[it]) }
         AlertDialog.Builder(this)
@@ -1114,22 +1114,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun install3DBuildings(style:Style) {
-        if(style.getSource("openmaptiles")==null || style.getLayer("busybee-3d-buildings")!=null || style.getLayer("building-3d")!=null) return
+        val buildingColor=when(daylightPhase) {
+            DaylightPhase.DAY -> Color.rgb(183,202,190)
+            DaylightPhase.DUSK -> Color.rgb(151,132,111)
+            // Lift building faces away from the Fiord night basemap so the city
+            // remains legible instead of collapsing into dark-on-dark blocks.
+            DaylightPhase.NIGHT -> Color.rgb(91,119,132)
+        }
+        val existing=style.getLayer("building-3d") as? FillExtrusionLayer
+        if(existing!=null) {
+            existing.setProperties(
+                PropertyFactory.fillExtrusionColor(buildingColor),
+                PropertyFactory.fillExtrusionOpacity(0.94f)
+            )
+            return
+        }
+        if(style.getLayer("busybee-3d-buildings")!=null) return
+        val sourceId=listOf("openmaptiles","openfreemap").firstOrNull { style.getSource(it)!=null } ?: return
         runCatching {
-            val layer=FillExtrusionLayer("busybee-3d-buildings","openmaptiles").apply {
+            val layer=FillExtrusionLayer("busybee-3d-buildings",sourceId).apply {
                 sourceLayer="building"
                 minZoom=15f
                 setFilter(Expression.all(Expression.has("render_height"),Expression.has("render_min_height")))
-                val buildingColor=when(daylightPhase) {
-                    DaylightPhase.DAY -> Color.rgb(183,202,190)
-                    DaylightPhase.DUSK -> Color.rgb(151,132,111)
-                    DaylightPhase.NIGHT -> Color.rgb(49,78,91)
-                }
                 setProperties(
                     PropertyFactory.fillExtrusionColor(buildingColor),
                     PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                     PropertyFactory.fillExtrusionBase(Expression.get("render_min_height")),
-                    PropertyFactory.fillExtrusionOpacity(0.88f)
+                    PropertyFactory.fillExtrusionOpacity(0.94f)
                 )
             }
             val firstLabelLayer=style.layers.firstOrNull { it is SymbolLayer }?.id
@@ -1182,40 +1193,12 @@ class MainActivity : AppCompatActivity() {
         placeMarkers.clear()
         val center=active.cameraPosition.target ?: KRAKOW
         val eligible=mapPlaces.filter { feature ->
-            selectedLayers.contains(feature.kind.layer) && when(feature.kind) {
-                MapPlaceKind.BUILDING -> zoom>=16.0
-                MapPlaceKind.ENTRANCE -> zoom>=17.0
-                else -> zoom>=13.5
-            }
+            MapPlaceRenderPolicy.isVisible(feature.kind,zoom,selectedLayers)
         }.sortedBy { RoutePlanner.distanceMeters(center,it.point) }
-        val limit=when {
-            zoom>=17.0 -> 64
-            zoom>=15.0 -> 36
-            else -> 18
-        }
         val night=daylightPhase==DaylightPhase.NIGHT
         val factory=IconFactory.getInstance(this)
-        eligible.take(limit).forEach { feature ->
-            val markerLabel=when(feature.kind) {
-                MapPlaceKind.BUILDING, MapPlaceKind.ENTRANCE -> feature.label
-                else -> "${feature.kind.categoryLabel} · ${feature.label}"
-            }
-            val accent=when(feature.kind) {
-                MapPlaceKind.FUEL -> 0xFFE6A23C.toInt()
-                MapPlaceKind.PARKING -> 0xFF5795D1.toInt()
-                MapPlaceKind.CHARGING -> 0xFF38A77B.toInt()
-                MapPlaceKind.FOOD -> 0xFFE28B58.toInt()
-                MapPlaceKind.HEALTH -> 0xFFB36DC7.toInt()
-                MapPlaceKind.TOILETS -> 0xFF65A9C6.toInt()
-                MapPlaceKind.ENTRANCE -> 0xFFFFB34F.toInt()
-                MapPlaceKind.BUILDING -> if(night) 0xFF5AD9B0.toInt() else 0xFF168467.toInt()
-            }
-            val bitmap=if(feature.kind==MapPlaceKind.ENTRANCE) {
-                MapMarkerArtwork.entranceLabel(this,markerLabel,night)
-            } else {
-                MapMarkerArtwork.buildingLabel(this,markerLabel,night,accent)
-            }
-            val icon=factory.fromBitmap(bitmap)
+        eligible.take(MapPlaceRenderPolicy.markerLimit(zoom)).forEach { feature ->
+            val icon=factory.fromBitmap(MapIconArtwork.place(this,feature.kind,night))
             active.addMarker(
                 MarkerOptions().position(feature.point).title(feature.label).snippet(feature.detail).icon(icon)
             )?.let { placeMarkers.add(it) }

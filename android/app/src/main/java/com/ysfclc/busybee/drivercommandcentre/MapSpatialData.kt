@@ -25,6 +25,24 @@ internal enum class MapPlaceKind(val layer: String, val categoryLabel: String) {
     TOILETS("Toilets", "Toilet")
 }
 
+/**
+ * The vector basemap owns building geometry. BusyBee overlays only driver-useful
+ * point features, so it never paints building/entrance names as opaque map boxes.
+ */
+internal object MapPlaceRenderPolicy {
+    fun isVisible(kind: MapPlaceKind, zoom: Double, selectedLayers: Set<String>): Boolean {
+        if (!zoom.isFinite() || zoom < 13.5) return false
+        if (kind == MapPlaceKind.BUILDING || kind == MapPlaceKind.ENTRANCE) return false
+        return kind.layer in selectedLayers
+    }
+
+    fun markerLimit(zoom: Double): Int = when {
+        zoom >= 17.0 -> 64
+        zoom >= 15.0 -> 36
+        else -> 18
+    }
+}
+
 internal object RoadNamePolicy {
     fun fields(language: String): List<String> =
         if (language.equals("pl", ignoreCase = true)) {
@@ -44,8 +62,8 @@ internal data class MapPlaceFeature(
 )
 
 /**
- * Adds a small, explicitly OSM-derived address/entrance overlay to the basemap.
- * Missing entrance references are never converted into guessed stairwell labels.
+ * Fetches driver-relevant OSM point-of-interest data. Building footprints and
+ * labels come from the vector basemap, not a second set of centre-point labels.
  */
 internal object MapPlaceLookup {
     fun query(latitude: Double, longitude: Double, radiusMeters: Int = 650): String {
@@ -55,16 +73,6 @@ internal object MapPlaceLookup {
         val lat = String.format(Locale.US, "%.6f", latitude)
         val lon = String.format(Locale.US, "%.6f", longitude)
         return "[out:json][timeout:18];(" +
-            "way(around:$radius,$lat,$lon)[\"building\"][\"name\"];" +
-            "way(around:$radius,$lat,$lon)[\"building\"][\"name:pl\"];" +
-            "way(around:$radius,$lat,$lon)[\"building\"][\"official_name\"];" +
-            "way(around:$radius,$lat,$lon)[\"building\"][\"addr:housenumber\"];" +
-            "relation(around:$radius,$lat,$lon)[\"building\"][\"name\"];" +
-            "relation(around:$radius,$lat,$lon)[\"building\"][\"name:pl\"];" +
-            "relation(around:$radius,$lat,$lon)[\"building\"][\"official_name\"];" +
-            "relation(around:$radius,$lat,$lon)[\"building\"][\"addr:housenumber\"];" +
-            "node(around:$radius,$lat,$lon)[\"entrance\"];" +
-            "node(around:$radius,$lat,$lon)[\"door\"];" +
             "nwr(around:$radius,$lat,$lon)[\"amenity\"~\"^(fuel|parking|charging_station|restaurant|cafe|fast_food|pharmacy|hospital|clinic|toilets)$\"];" +
             "nwr(around:$radius,$lat,$lon)[\"shop\"~\"^(convenience|supermarket)$\"];" +
             ");out center tags;"

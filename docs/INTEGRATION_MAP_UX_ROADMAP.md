@@ -154,3 +154,17 @@ The present screen construction is largely programmatic native TextViews and Lin
 - No official ride-platform API credentials or partner approvals are currently established in this repository.
 - No live-traffic provider has been selected or licensed.
 - Physical-device validation and the original reported IllegalStateException diagnosis remain open.
+
+## Map rendering layer correction — 2026-12-05
+
+The previous implementation made a second set of opaque text-label rectangles from OSM building-centre and entrance points. That duplicated the vector basemap and produced the empty white/dark boxes reported during driver testing. This correction changes the rendering model:
+
+- OpenFreeMap Liberty remains the daytime vector basemap. Fiord is used for both dusk and night; the previous Dark style is no longer selected.
+- The vector basemap owns streets, land-use, building footprints and labels. BusyBee no longer fetches building/entrance centre points for map overlays or paints building/entrance text chips.
+- Driver-relevant POIs render as compact category glyphs (fuel, parking, charging, food, healthcare, toilets). The mapped name and available tags are shown in the native marker detail on tap.
+- 3D building faces are brightened for night contrast. Existing style extrusion is recoloured where present; otherwise BusyBee adds a MapLibre fill-extrusion layer only when a supported vector source is available and the source exposes render_height/render_min_height.
+- The POI overlay remains zoom-gated and distance-sorted with a capped marker count. This avoids turning the map into a wall of pins.
+
+The rendering approach is grounded in MapLibre Native's supported fill-extrusion layer and OpenFreeMap's vector building data. It does not imply photorealistic imagery, live traffic, or fabricated building heights.
+
+**Verification still required:** CI build and parser/render-policy tests, then target-device visual review in day/night, 2D/3D, dense-centre and low-connectivity conditions.

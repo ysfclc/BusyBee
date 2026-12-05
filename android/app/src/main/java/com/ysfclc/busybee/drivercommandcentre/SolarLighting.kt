@@ -158,7 +158,7 @@ internal object BusyBeePalettes {
             selected = 0xFF1B343B.toInt(),
             actionText = 0xFF07131B.toInt(),
             divider = 0xFF263943.toInt(),
-            mapStyleUri = "https://tiles.openfreemap.org/styles/dark"
+            mapStyleUri = "https://tiles.openfreemap.org/styles/fiord"
         )
     }
 }

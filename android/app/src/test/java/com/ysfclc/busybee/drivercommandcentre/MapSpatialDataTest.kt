@@ -120,14 +120,33 @@ class MapSpatialDataTest {
     }
 
     @Test
-    fun overpassQueryRequestsBuildingAddressesAndEntrances() {
+    fun overpassQueryRequestsDriverPlacesWithoutDuplicatingBasemapBuildingGeometry() {
         val query = MapPlaceLookup.query(50.061, 19.937)
-        assertTrue(query.contains("""["building"]["name"]"""))
-        assertTrue(query.contains("""["building"]["name:pl"]"""))
-        assertTrue(query.contains("""["building"]["official_name"]"""))
-        assertTrue(query.contains("relation(around:"))
-        assertTrue(query.contains("""["addr:housenumber"]"""))
-        assertTrue(query.contains("""["entrance"]"""))
+        assertTrue(query.contains("charging_station"))
+        assertTrue(query.contains("parking"))
+        assertTrue(query.contains("pharmacy"))
+        assertTrue(query.contains("restaurant"))
+        assertTrue(query.contains("supermarket"))
         assertTrue(query.contains("out center tags"))
+        assertTrue(!query.contains("building"))
+        assertTrue(!query.contains("entrance"))
+    }
+
+    @Test
+    fun placeRenderPolicyUsesBasemapForBuildingsAndOnlyShowsEnabledPoiGlyphs() {
+        val enabled = setOf("Fuel", "Parking")
+        assertTrue(MapPlaceRenderPolicy.isVisible(MapPlaceKind.FUEL, 14.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.FOOD, 14.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.BUILDING, 18.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.ENTRANCE, 18.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.FUEL, 12.0, enabled))
+        assertEquals(18, MapPlaceRenderPolicy.markerLimit(14.0))
+        assertEquals(36, MapPlaceRenderPolicy.markerLimit(15.0))
+        assertEquals(64, MapPlaceRenderPolicy.markerLimit(17.0))
+    }
+
+    @Test
+    fun nightBasemapUsesFiordInsteadOfTheLowContrastDarkStyle() {
+        assertTrue(BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri.endsWith("/fiord"))
     }
 }

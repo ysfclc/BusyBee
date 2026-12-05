@@ -2,7 +2,7 @@
 
 ## Design rule
 
-Map symbols are functional controls or spatial evidence, not decoration. One drawn icon family is used for map controls, workspace navigation, road events, driver reports and route endpoints. The existing vehicle, building-name and entrance artwork remains part of the same map visual language.
+Map symbols are functional controls or spatial evidence, not decoration. One drawn icon family is used for map controls, workspace navigation, road events, driver reports, route endpoints and nearby places. The vector basemap owns building footprints and labels; BusyBee does not place opaque building-name rectangles over the map.
 
 ## Implemented semantics
 
@@ -16,7 +16,8 @@ Map symbols are functional controls or spatial evidence, not decoration. One dra
 | Route start | Ring and centre dot | Route origin |
 | Destination | Flag | Route destination |
 | Driver location | Vehicle silhouette | Device GPS position and heading |
-| Building / entrance | Label chips | OSM-derived building and entrance references |
+| Buildings | Basemap vector geometry and height-aware 3D extrusion | Real mapped footprints; extrude only when source height metadata exists |
+| Fuel / parking / charging / food / healthcare / toilets | Compact category pictograms | OSM-derived point of interest; tap to inspect source details |
 | Controls | Menu, recenter, report pictograms | Accessible map actions with content descriptions |
 | Workspaces | Map, offer, earnings, vehicle hub, source-network pictograms | Navigation destinations; labels remain visible |
 
