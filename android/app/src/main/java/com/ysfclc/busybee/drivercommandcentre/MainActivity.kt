@@ -1083,7 +1083,7 @@ class MainActivity : AppCompatActivity() {
         },LinearLayout.LayoutParams(dp(48),dp(46)))
         mapFloatingControls=controls
         frame.addView(controls,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            setMargins(0,0,dp(12),dp(72))
+            setMargins(0,0,dp(12),dp(116))
         })
         val report=iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road issue",false){
             reportRoadHazard()
@@ -1092,7 +1092,7 @@ class MainActivity : AppCompatActivity() {
         report.elevation=dp(8).toFloat()
         mapReportAction=report
         frame.addView(report,FrameLayout.LayoutParams(dp(50),dp(50),Gravity.END or Gravity.BOTTOM).apply {
-            setMargins(0,0,dp(12),dp(214))
+            setMargins(0,0,dp(12),dp(270))
         })
 
         val bottom=LinearLayout(this).apply {
