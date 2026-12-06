@@ -120,6 +120,7 @@ class MapSpatialDataTest {
         assertEquals(0.0, VehicleMarkerMath.screenRotation(0.0, 0.0), 0.0001)
         assertEquals(0.0, VehicleMarkerMath.screenRotation(90.0, 90.0), 0.0001)
         assertEquals(270.0, VehicleMarkerMath.screenRotation(0.0, 90.0), 0.0001)
+        assertEquals(0.0, VehicleMarkerMath.screenRotation(null, 90.0), 0.0001)
         assertEquals(0, VehicleMarkerMath.rotationBucket(359.0))
         assertEquals(90, VehicleMarkerMath.rotationBucket(88.0))
     }
