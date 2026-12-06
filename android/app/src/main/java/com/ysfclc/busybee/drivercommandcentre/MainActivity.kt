@@ -1939,7 +1939,14 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show()
             return
         }
-        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val fix=lastLocation?.takeIf {
+            NavigationLocationPolicy.shouldAccept(
+                previous=null,
+                candidate=it.toNavigationLocationSample(),
+                nowMillis=System.currentTimeMillis(),
+                navigationMode=true
+            )
+        }
         if(fix==null) {
             Toast.makeText(this,"Waiting for a fresh GPS fix. Keep BusyBee open until your position appears.",Toast.LENGTH_LONG).show()
             requestLocation()
@@ -2601,13 +2608,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun acceptLocation(location:Location):Boolean {
-        val candidate=NavigationLocationSample(
-            latitude=location.latitude,
-            longitude=location.longitude,
-            fixTimeMillis=location.time,
-            accuracyMeters=if(location.hasAccuracy()) location.accuracy.toDouble() else null,
-            speedMetersPerSecond=if(location.hasSpeed()) location.speed.toDouble() else null
-        )
+        val candidate=location.toNavigationLocationSample()
         val accepted=NavigationLocationPolicy.shouldAccept(
             previous=acceptedLocationSample,
             candidate=candidate,
@@ -2672,7 +2673,12 @@ class MainActivity : AppCompatActivity() {
                     provider,minTimeMs,minDistanceMeters,locationListener,Looper.getMainLooper()
                 )
             }
-            mapStatus?.text="● WAITING FOR GPS FIX"
+            val latestAge=lastLocation?.let { System.currentTimeMillis()-it.time }
+            mapStatus?.text=when {
+                navigating && latestAge!=null && latestAge in -5_000L..10_000L -> "● NAVIGATION GPS ACTIVE"
+                !navigating && latestAge!=null && latestAge in -5_000L..90_000L -> "● LOCATION LIVE"
+                else -> "● WAITING FOR GPS FIX"
+            }
         } catch(_:SecurityException) {
             mapStatus?.text="● LOCATION PERMISSION REQUIRED"
         } catch(error:Exception) {
@@ -3837,7 +3843,14 @@ class MainActivity : AppCompatActivity() {
             refreshMapOfferPulse()
             if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
             if(::locationManager.isInitialized) {
-                lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }?.let(::updateDriverLocation)
+                lastLocation?.takeIf {
+                    NavigationLocationPolicy.shouldAccept(
+                        previous=null,
+                        candidate=it.toNavigationLocationSample(),
+                        nowMillis=System.currentTimeMillis(),
+                        navigationMode=false
+                    )
+                }?.let(::updateDriverLocation)
                 if(navigating || followLocation) startLocationUpdates()
             }
         } catch(error:Exception) {
