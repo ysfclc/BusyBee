@@ -192,6 +192,11 @@ class MainActivity : AppCompatActivity() {
     }
     private val locationListener=object:LocationListener {
         override fun onLocationChanged(location:Location) {
+            // A poor fix must not yank the car marker, camera or route progress off the road.
+            if(navigating && location.hasAccuracy() && location.accuracy>45f) {
+                navigationStatus?.text="GPS SIGNAL WEAK · HOLDING LAST GOOD POSITION"
+                return
+            }
             lastLocation=location
             // A location callback can already be queued when onPause() removes updates.
             // Keep the fix, but do not mutate the paused MapLibre view.
@@ -1299,6 +1304,9 @@ class MainActivity : AppCompatActivity() {
             routeActions?.visibility=View.GONE
         }
         if(announce && wasNavigating) speak(message)
+        if(wasNavigating && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            startLocationUpdates()
+        }
     }
 
     private fun speak(message:String) {
@@ -1760,7 +1768,18 @@ class MainActivity : AppCompatActivity() {
         // Defer registration until onResume() rather than registering against a paused MapView.
         if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         try {
-            val providers=locationManager.getProviders(true).filter { it==LocationManager.GPS_PROVIDER || it==LocationManager.NETWORK_PROVIDER }
+            // Re-register the listener when the mode changes so an old low-rate request
+            // cannot compete with the live navigation cadence.
+            locationManager.removeUpdates(locationListener)
+            val available=locationManager.getProviders(true).filter {
+                it==LocationManager.GPS_PROVIDER || it==LocationManager.NETWORK_PROVIDER
+            }
+            val providers=when {
+                navigating && LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
+                LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
+                LocationManager.NETWORK_PROVIDER in available -> listOf(LocationManager.NETWORK_PROVIDER)
+                else -> emptyList()
+            }
             if(providers.isEmpty()) {
                 mapStatus?.text="● LOCATION SERVICES OFF"
                 navigationStatus?.text="LOCATION SERVICES ARE OFF"
