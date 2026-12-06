@@ -134,7 +134,7 @@ class DriverAppAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "BusyBeeAppListener"
         private const val MIN_EVENT_INTERVAL_MS = 700L
-        private const val DUPLICATE_WINDOW_MS = 8_000L
+        private const val DUPLICATE_WINDOW_MS = 30_000L
         private const val MIN_TEXT_LENGTH = 12
         private const val MAX_NODES = 260
         private const val MAX_CAPTURE_CHARS = 4_000
