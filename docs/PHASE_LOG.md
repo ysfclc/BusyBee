@@ -422,7 +422,7 @@ Next verification:
 
 ## 2026-12-06 — Route-aware mapped road intelligence
 
-**Status:** implementation submitted for CI validation; physical-device/source acceptance pending.
+**Status:** merged in PR #43 and released in build-814; physical-device/source acceptance pending.
 
 - Replaced map-centre-only Overpass lookup during active journeys with up to eight distance-balanced query centres along the planned route, each querying a 2.2 km radius for mapped construction and hazard objects.
 - Retained map-centre lookup when no route is active.
@@ -431,4 +431,6 @@ Next verification:
 - Requests OSM metadata and displays the element's last-edit timestamp when returned; this is explicitly not represented as a live observation timestamp.
 - Source honesty retained: sampled coverage can have gaps on long routes; this is not live traffic, a confirmed closure, or a route-avoidance system. Weather remains a separate map-centre lookup.
 - Added policy tests for fallback, endpoint-preserving distance-balanced sampling, Overpass query construction and route-distance labels.
+- PR #43 validation run #813 passed; merged to main as `8c28d7438d5ec9d04afd4acd79a77f394924b61c`.
+- Main release build #814 published signed APK `build-814`; SHA-256 `6c816bcf21f02e6d2ba2ca9d3bfa14be1a4aaa9397d8e5f7a6a175c3b63af393`.
 - Detailed record: [Route-aware Road Intelligence](ROUTE_AWARE_ROAD_INTELLIGENCE_2026-12-06.md).
