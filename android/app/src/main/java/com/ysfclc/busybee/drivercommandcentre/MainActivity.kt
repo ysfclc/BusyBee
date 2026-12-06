@@ -996,7 +996,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateNavigationTopPrompt(instruction:String,distanceMeters:Double?,modifier:String?) {
         navigationTopIcon?.text=NavigationPromptPolicy.turnGlyph(modifier)
-        navigationTopDistance?.text=distanceMeters?.let(NavigationPromptPolicy::distanceLabel) ?: "FOLLOW ROUTE"
+        navigationTopDistance?.text=distanceMeters?.let { NavigationPromptPolicy.distanceLabel(it) } ?: "FOLLOW ROUTE"
         navigationTopInstruction?.text=instruction
     }
 
