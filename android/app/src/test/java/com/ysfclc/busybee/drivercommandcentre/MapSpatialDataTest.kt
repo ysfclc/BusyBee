@@ -183,4 +183,26 @@ class MapSpatialDataTest {
         assertTrue(ids.contains("road_minor"))
         assertTrue(ids.contains("highway-name-major"))
     }
+    
+    @Test
+    fun navigationCameraAdaptsLookAheadAndZoomToDrivingSpeed() {
+        assertEquals(28.0, NavigationCameraMath.lookAheadMeters(0f), 0.0)
+        assertEquals(105.0, NavigationCameraMath.lookAheadMeters(25f), 0.0)
+        assertTrue(NavigationCameraMath.navigationZoom(25f) < NavigationCameraMath.navigationZoom(0f))
+    }
+
+    @Test
+    fun navigationCameraUsesResponsiveBearingAndBoundedAnimationDurations() {
+        assertTrue(NavigationCameraMath.bearingSmoothingWeight(18f) > NavigationCameraMath.bearingSmoothingWeight(2f))
+        assertEquals(420L, NavigationCameraMath.cameraAnimationDurationMs(100L))
+        assertEquals(900L, NavigationCameraMath.cameraAnimationDurationMs(2000L))
+    }
+
+    @Test
+    fun markerInterpolationMovesAlongGpsSegmentWithoutJumping() {
+        val midpoint = NavigationCameraMath.interpolate(LatLng(50.0, 19.0), LatLng(50.2, 19.4), 0.5)
+        assertEquals(50.1, midpoint.latitude, 0.000001)
+        assertEquals(19.2, midpoint.longitude, 0.000001)
+    }
 }
+
