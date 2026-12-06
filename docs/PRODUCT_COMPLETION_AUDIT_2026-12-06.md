@@ -29,7 +29,8 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - [ ] Replace the generic-looking vehicle marker with one deliberate taxi/vehicle silhouette system. It must remain recognisable at normal zoom, 2D/3D tilt, all headings and day/night styles; vehicle category must visibly affect the silhouette.
 - [x] Make navigation mode visually distinct from Explore: hide the Explore filter rail and offer pulse, prioritise a dedicated top manoeuvre prompt with direction/distance, and keep the bottom driver dock compact.
 - [x] Improve the existing taxi marker's legibility with a larger 76 dp render and a higher-contrast roof light; final visual acceptance still requires device review.
-- [ ] Improve route hierarchy and camera behaviour so the highlighted route, current vehicle position, next turn and destination read as one connected navigation scene.
+- [x] Improve route-line hierarchy with a day/dusk/night-aware casing beneath the active route so the line separates from the basemap.
+- [ ] Improve navigation camera behaviour so the highlighted route, current vehicle position, next turn and destination remain composed as one connected scene across turns, reroutes and stops.
 - [x] Audit map marker tap outcomes for route endpoints, personal stops, reports, road events, POIs and search results; each now opens a BusyBee-owned detail/action panel. Physical-device hit-target validation remains pending.
 
 ### P1 — Establish real application state
@@ -114,6 +115,13 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #828](https://github.com/ysfclc/BusyBee/actions/runs/47711346142).
 - All map marker types route through the shared action registry; physical-device hit-target validation remains pending.
 
+## Released provider journey projection increment
+
+- PR #49 merged as `86e2b1c678dcbcb7bfb6fe3ef3a291126083ef5a`.
+- The read-only Provider Bridge projection now keeps latest offer and trip evidence lanes separate for each supported provider, prioritises a fresh observed active trip in Drive, and surfaces source/freshness/completeness in Work.
+- Accepted does not imply started; two lanes are not correlated without a shared explicit provider ID.
+- The PR validation run [#830](https://github.com/ysfclc/BusyBee/actions/runs/47712574500) passed. Main release build #831 is pending verification.
+
 ## Current increment
 
-This increment derives provider activity state from the durable Provider Bridge ledger. Drive surfaces a fresh accepted/in-progress/completed/cancelled lifecycle event ahead of unaccepted offers; Work Inbox shows separate latest offer and trip lanes for Uber/Bolt with source, freshness, completeness and missing fields. Accepted does not imply started, and offer/trip lanes are not linked unless source identifiers support correlation. CI and physical-device validation are pending.
+The active route now receives a contrasting casing beneath the existing route line. The casing color adapts to day, dusk and night basemaps; route geometry, navigation calculations and route state are unchanged. Unit tests cover the visual policy. Physical-device visual acceptance remains pending.
