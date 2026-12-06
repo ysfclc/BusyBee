@@ -25,10 +25,11 @@ The existing offers table did not store currency, while the vehicle-cost assumpt
 - Foreign-currency offers remain visible but are not compared against the PLN vehicle-cost model.
 - The downgrade recovery path also ensures the nullable column exists without dropping rows or unknown tables.
 
-## Verification required
+## Verification
 
-- Offer engine tests: only pending PLN offers are ranked; unknown/EUR amounts are not compared against PLN/km.
-- SQLite tests: new currency value round-trips; v3 rows migrate with null currency; downgrade retains existing offer rows and unrelated data.
-- Android/Rust CI, signed APK verification and provenance on the exact PR head.
-- Device acceptance on Redmi Note 12 Pro 5G: map pulse visibility, compare navigation, theme change, and no loss of map/route state.
+- **Passed on PR head `db348ee1ea4e65877398069db191ed9ac5ff128d`, run #803:** actionlint, Rust domain tests, Android native library builds, Android unit tests, owned plaintext-observer POC tests/build, signed release APK assembly, `apksigner` v2 verification and SHA-256/provenance generation.
+- PR artifact: `busybee-pr-41-803`; APK SHA-256: `013075ba730e192f45d0dd9aa1264a8eed5934657e48aef77c20486aa0e812d8`. This is a PR artifact, not the final main release.
+- Signer certificate SHA-256: `f81db0b63d9948c645aaeb0ec01960cf4da0c3ef0d4c37e649b950e49fa84864`.
+- PR #41 was squash-merged as `600375568aa5f212b84cd77bb5682ed576ba0b79`; the signed main-branch release build is the remaining release gate.
+- **Still pending:** install over the existing signed app on Redmi Note 12 Pro 5G; verify map pulse visibility, Work comparison, theme changes and map/route persistence.
 - Live Uber/Bolt offer acquisition and simultaneous provider capture are not claimed by this increment. Those require supported provider acquisition paths and remain separate milestones.
