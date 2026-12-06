@@ -502,7 +502,7 @@ private fun OfferComparisonPanel(rankedOffers: List<RankedOffer>, unrankedCurren
         } else {
             val best = rankedOffers.first()
             Spacer(Modifier.height(BusyBeeSpace.x2))
-            Text("BEST CURRENT MATCH", style = MaterialTheme.typography.labelMedium, color = colors.success)
+            Text("BEST STORED MATCH", style = MaterialTheme.typography.labelMedium, color = colors.success)
             Text(best.offer.platform, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
             Text(String.format(Locale.ROOT, "%.1f PLN/hour estimate", best.netPerHour), style = MaterialTheme.typography.titleLarge, color = colors.accent)
             Text(routeLabel(best.offer.pickup, best.offer.destination), style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
