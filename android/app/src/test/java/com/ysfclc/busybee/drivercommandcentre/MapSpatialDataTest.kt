@@ -204,5 +204,13 @@ class MapSpatialDataTest {
         assertEquals(50.1, midpoint.latitude, 0.000001)
         assertEquals(19.2, midpoint.longitude, 0.000001)
     }
+    @Test
+    fun foodLayerIsEnabledByDefaultAndAddedOnceToExistingPreferences() {
+        val defaults=setOf("Roadworks","Fuel",MapLayerPreferencePolicy.FOOD_LAYER)
+        assertEquals(defaults,MapLayerPreferencePolicy.restore(null,false,defaults))
+        assertTrue(MapLayerPreferencePolicy.FOOD_LAYER in MapLayerPreferencePolicy.restore(setOf("Roadworks"),false,defaults))
+        assertEquals(setOf("Roadworks"),MapLayerPreferencePolicy.restore(setOf("Roadworks"),true,defaults))
+    }
 }
+
 
