@@ -461,6 +461,7 @@ class MainActivity : AppCompatActivity() {
         mapSearchPanel?.background=rounded(palette.overlay,24)
         mapFloatingControls?.background=rounded(palette.overlay,22)
         mapReportAction?.background=rounded(palette.overlay,18)
+        mapOfferPulse?.background=rounded(palette.overlay,18)
         mapAlertSummary?.apply {
             setTextColor(palette.warning)
             background=rounded(palette.secondary,14)
@@ -949,7 +950,7 @@ class MainActivity : AppCompatActivity() {
         ).apply { maxLines=1 })
         text.addView(label(
             best?.let { "${it.offer.pickup.ifBlank { "Pickup unknown" }} → ${it.offer.destination.ifBlank { "Destination unknown" }}" }
-                ?: "PLN currency and complete trip details are needed for ranking",
+                ?: "${pending.count { !it.currency.equals("PLN",true) }} offer(s) lack confirmed PLN currency · review details",
             9f,WHITE,false
         ).apply { maxLines=1 })
         pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
