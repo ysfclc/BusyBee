@@ -397,9 +397,9 @@ class MainActivity : AppCompatActivity() {
         lastLocation?.let(::updateDriverLocation)
         renderRoadEvents()
         renderMapPlaces()
+        mapStatus?.text = "● MAP ONLINE"
         restoreDriveSessionPresentation()
         lastLocation?.let { maybeRefreshMapPlaces(LatLng(it.latitude,it.longitude),force=true) }
-        mapStatus?.text = if(navigating) "● NAVIGATION GPS ACTIVE" else "● MAP ONLINE"
         refreshRoadIntelligence()
         requestLocation()
     }
