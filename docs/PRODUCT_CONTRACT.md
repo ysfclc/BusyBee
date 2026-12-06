@@ -134,3 +134,177 @@ For each delivery:
 - A map tab that is merely a small panel inside a conventional dashboard.
 - Cosmetic recolouring described as a premium UI redesign.
 - Treating a successful build/unit test as proof of real-device acceptance.
+
+---
+
+## 10. Product consolidation decision — 2026-12-06
+
+**Status:** approved product direction from the driver's use cases discussed on 2026-12-06. This section extends the existing contract; it does not discard earlier requirements or imply that the capabilities below are already implemented.
+
+### 10.1 Final product definition
+
+BusyBee is a **local-first, map-first Driver Operating System**. It unifies the driver's chosen apps, ride-platform work, navigation, road/place intelligence, driver records and daily operations in one coherent Android application.
+
+BusyBee is not:
+- a map skin;
+- a replacement clone for Uber, Bolt, FreeNow, Waze, Google Maps or messaging apps;
+- a notification dump or generic dashboard;
+- a generic screen recorder;
+- a collection of unrelated mini-apps.
+
+It is an intelligence and operating workspace over the specialist apps the driver chooses to keep using. The map is its primary spatial surface; dispatch, work history, money and driver administration are equally real product capabilities.
+
+The five connected pillars are:
+
+1. **Dispatch and automation:** multi-platform offer intake, comparison, recommendations, provider action/handoff, provider availability coordination and full trip lifecycle.
+2. **Intelligent navigation:** immersive 2D/3D map, buildings, roads, destination entrances, multi-stop routes, saved places, alternatives and route-aware road intelligence.
+3. **Universal Connected Apps intelligence:** a dynamic, user-selected app catalogue and source adapters; WhatsApp is one optional source, not a hardcoded product foundation.
+4. **Driver Mirror and economics:** one evidence-backed history of offers, trips, payouts, earnings, fees, bonuses, adjustments, expenses, vehicle costs and outcomes.
+5. **Driver workspace:** saved places, planned stops, vehicle profile, documents, reminders, expenses, preferences, data controls and other practical operations.
+
+### 10.2 One operating loop
+
+All features participate in one lifecycle:
+
+**Observe → Understand → Correlate → Recommend → Act or hand off → Verify.**
+
+- Observe only through a selected, disclosed and technically supported source.
+- Understand source data into typed concepts rather than passing raw provider text directly to screens.
+- Correlate events with the driver's current position, heading, route, active trip, saved vehicle and work context.
+- Recommend an action with a reason, relevant facts and uncertainty.
+- Execute BusyBee-owned actions or permitted provider actions; otherwise perform a clear user-confirmed handoff.
+- Verify the result from a provider response or a subsequent trustworthy observation. A button tap alone is not proof of success.
+
+Every displayed fact must retain source, observation/receive time, freshness, location precision where relevant, confidence/completeness and review status. Unknown stays unknown.
+
+### 10.3 Dispatch and cross-platform trip orchestration
+
+The driver's central dispatch workflow is:
+
+1. The driver selects which ride platforms to keep available.
+2. BusyBee observes incoming offers through the best available permitted adapter for each platform.
+3. Simultaneous offers remain visible and are compared together.
+4. BusyBee ranks options using known fare/currency, pickup time and distance, trip duration/distance, platform fees/bonus when known, vehicle operating cost, traffic/route context and the driver's saved decision preferences.
+5. The recommendation explains its reasoning and discloses missing or uncertain fields. Revenue is not labelled profit; net return/hour is not calculated as reliable when required inputs are missing.
+6. The driver makes the acceptance decision.
+7. Once acceptance is confirmed, BusyBee coordinates the other selected platforms: pause/offline where a documented provider action is available, or clearly prompt and hand off where it is not.
+8. BusyBee tracks the active trip and restores only the platforms that were online before the trip, and only through supported actions or an explicit driver handoff.
+
+**Acceptance boundary:** direct Accept/Decline controls inside BusyBee are a product goal only where an official provider API or other explicitly supported provider action authorises them. Otherwise BusyBee opens the relevant provider app at the appropriate handoff point and tracks the outcome only when confirmed. Android Accessibility observation remains read-only. BusyBee must not fake an in-app acceptance, tap or gesture inside third-party ride apps, replay private requests, or force-stop a competing provider app.
+
+A click on Accept begins an action; it does not establish that the provider accepted the trip. The competing apps must not be paused until the selected trip's accepted state is confirmed, unless the driver separately requests a manual pause.
+
+The canonical trip lifecycle must distinguish at least: offer detected, offer current/stale/expired, decision pending, accepted, acceptance unknown, pickup en route, arrived at pickup, waiting, passenger onboard/in progress, completed, cancelled and provider state unavailable. Providers may expose only part of this lifecycle. Missing states are shown as unavailable/unknown, never invented. Offer, offer outcome, trip, payout and earnings adjustment remain distinct entities.
+
+### 10.4 Navigation, saved places and multi-stop journeys
+
+Drive is a full-screen spatial workspace with three primary modes:
+
+- **Explore / Free Drive:** live position, heading, nearby places, useful services, demand/context where supported, selected road-event layers, source health and saved places.
+- **Route Preview:** destination search, place details, alternatives, route characteristics, stop management and an explicit Start action.
+- **Active Navigation:** focused 2D/3D guidance, next manoeuvre, route progress, ETA/freshness, relevant alerts, trip context and arrival details. Exploratory clutter is reduced without removing essential map/source access.
+
+The navigation experience should support:
+- A perspective 3D camera with stable vehicle positioning and heading-aware movement.
+- Road hierarchy, street/building names, mapped building footprints and 3D extrusions where map data supports them.
+- Destination building identity, mapped entrance/navigation points, road-side approach and likely drop-off access when source data actually provides it.
+- Multiple candidate approach roads and an explanation of the selected approach.
+- User-added stops and ordered multi-stop routes, with add, reorder, skip, edit and remove controls.
+- Saved places with user-defined names, categories/tags, notes and available entrance/drop-off details; searchable from Drive and reusable in route planning.
+- Recent destinations and route history where the user enables retention.
+- Stop insertion while navigating, with a clear distinction between a personal waypoint and an official stop added to a provider-managed ride.
+
+A personal waypoint must not silently change a ride-provider booking, fare or passenger itinerary. An official in-trip stop may be changed only through a supported provider workflow and with the required driver/passenger consent. Otherwise BusyBee explains the difference and asks the driver to use the provider's supported process.
+
+Map facts must be labelled by quality: verified provider/API data, mapped reference data, reported observation, driver-entered information, inferred candidate or unavailable. Building and entrance coverage depends on the underlying source; an approximate address coordinate is not an entrance.
+
+### 10.5 Road and place intelligence
+
+All map sources feed one route-aware event model. It can combine, where accessible and licensed:
+- basemap/building/address/entrance/POI data;
+- routing and traffic providers;
+- navigation telemetry from supported integrations;
+- selected-app notifications or foreground observations;
+- official roadworks, closure and hazard feeds;
+- driver-created reports and user-saved places.
+
+Every event carries a source, event type, observed/received time, expiry, location precision, affected road/segment and direction when known, evidence, confidence and corroboration state.
+
+BusyBee should map-match events to road segments and the active route corridor. It must distinguish ahead/behind, same/opposite carriageway, adjacent road and unlocated report. A notification without usable coordinates must never become an invented map pin. Reported events are not represented as confirmed facts. Stale reports expire or visibly lose freshness.
+
+The driver can configure route preferences for supported routing constraints such as tolls, road closures, traffic, roadworks, access restrictions and hazards. Police-related reports may be displayed as attributed, time-limited situational reports; route planning must not optimise specifically to evade law enforcement. It may reroute around a verified closure, obstruction or other legitimate road restriction.
+
+The underlying map/routing/places providers remain replaceable. Prototype public endpoints are not production guarantees.
+
+### 10.6 Universal Connected Apps — user-selected, not WhatsApp-hardcoded
+
+Connected Apps is a generic source manager:
+- Discover installed/launchable apps within Android's package-visibility rules.
+- The driver explicitly chooses each app to connect; installation does not mean consent or connection.
+- Default every source off.
+- Show a capability matrix per selected app: official API, notification fields, foreground visible-UI observation, user-initiated share/import, navigation telemetry, app launch/deep link and any supported action.
+- Allow each capability to be enabled, paused, disconnected and cleared independently.
+- Show actual permission, scope, coverage, last observation, health and limitations.
+- Reuse the generic App Observer understanding pipeline behind per-app adapters. Add provider-specific parsers only where needed; do not hardcode WhatsApp into the app-wide ingestion architecture.
+- Allow app-specific sub-scopes where an app exposes them. For messaging apps this may include independently selected groups/conversations, with content captured only for selected scopes.
+- Make Pause All, per-app pause, per-scope pause, retention and deletion easy to find.
+
+"Aggregate data from all apps" means present useful, typed and searchable information from every source the driver has selected and that Android/provider interfaces actually expose. It does not mean secretly read every app or promise access to hidden screens, private databases or complete message histories. Supported acquisition methods differ by app and must be disclosed. A source may be installed but unsupported, permission-required, partially readable, stale or disconnected.
+
+### 10.7 One canonical data and intelligence foundation
+
+Use one provider-neutral event/evidence model for ride providers, navigation, selected apps, device context and driver-entered information:
+
+**Source registry/adapters → permission and capability gate → immutable evidence envelope → typed normalisation → correlation/deduplication/state reconciliation → driver intelligence services → Drive / Work / Money / You / notifications / actions.**
+
+The event envelope includes stable identity, source app/provider, adapter and version, acquisition method, event type, event/observed/received times, expiry, location/route data when genuinely supplied, evidence reference, confidence, completeness, consent scope and review status.
+
+Do not create a new isolated database for every feature. Preserve existing stores and IDs through additive, versioned migrations. Before any storage consolidation, document entity ownership, read/write path, deduplication, transaction, rollback and data-parity tests. Original evidence remains immutable; corrections are auditable revisions. The unified timeline must not double-count an offer, trip, payout or imported row.
+
+### 10.8 Final information architecture
+
+Keep four primary destinations, with the map as the default:
+
+- **Drive:** full-screen map; Explore, Route Preview and Active Navigation; contextual offer/route/stop sheets; quick source/event controls.
+- **Work:** one operational inbox and unified activity space with Inbox / Trips / Activity views. Includes offers, trip state, selected-app events and review-required observations with source filters.
+- **Money:** confirmed trip economics, payouts, bonuses, fees, adjustments, expenses, vehicle cost and completeness.
+- **You:** driver and vehicle profile, saved-place management, documents, reminders, Connected Apps, privacy, retention and settings.
+
+Do not turn Drive into a dashboard. Do not make Connected Apps a separate fragmented product. Contextual detail can open as native BusyBee sheets or full workspaces without losing the map/active-trip state.
+
+### 10.9 Delivery and branch-preservation policy
+
+All existing BusyBee ideas, research, implementation branches, tests and product notes are retained as source material. **Do not delete branches or discard a feature merely because it is not on main.** A branch is not automatically production-ready just because it builds.
+
+The current candidate UI lineage is stacked:
+- PR #33: driver-first Work/Settings/Drive integration, based on main.
+- PR #36: driver workspace and connected-app intelligence foundation, based on the PR #33 feature branch.
+- PR #37: map experience v2 and source controls, based on the PR #36 feature branch.
+- PR #38: in-app map search/navigation-progress fix, already merged into main.
+
+These are not four independent changes to merge in arbitrary order. Review the #33 → #36 → #37 stack as one cumulative candidate, reconcile the already-merged #38 work into it, and verify feature preservation before merging. Other provider-bridge, observer, navigation, map, crash and research branches remain available as implementation/evidence sources. No branch deletion is part of this decision.
+
+Before each future APK:
+1. Record the exact source commit and the features that must remain present.
+2. Maintain a feature-preservation matrix for dispatch, map layers/POIs, navigation, Connected Apps, Work, Money, driver records and settings.
+3. Run automated tests, migration/data-preservation checks and source-isolation tests.
+4. Verify APK package/version/signature/checksum/provenance.
+5. Exercise the target Android device and capture screenshots for the agreed screens and states.
+6. Label untested provider, GPS, data-feed and visual behavior as unverified. A build passing is not product acceptance.
+
+### 10.10 Product acceptance definition
+
+BusyBee is not considered the intended product until a driver can complete one coherent day using the application:
+
+- Select and manage multiple ride platforms and other chosen apps.
+- See all supported incoming offers together, compare simultaneous offers and understand the recommendation.
+- Accept through a supported in-app provider action or an explicit handoff, with the true result reflected in BusyBee.
+- Coordinate other provider availability without losing the driver's prior online/offline choices.
+- Follow the whole observable trip lifecycle in BusyBee.
+- Navigate with useful 2D/3D context, place/building identity, entrances where mapped, route alternatives and relevant road events.
+- Add, order and manage stops; save and reuse locations.
+- See selected-app information in a searchable, source-attributed activity space without WhatsApp-specific assumptions or unconsented app capture.
+- Review trustworthy work and money records with raw evidence, corrections and clear unknowns.
+- Recover from permissions being revoked, network loss, source failure, app restart and stale data without inventing state or losing existing records.
+
+This is the product target. It is not a claim that every provider API, app observation path, data feed, navigation feature or physical-device workflow is implemented today.
