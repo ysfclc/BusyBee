@@ -2894,6 +2894,8 @@ class MainActivity : AppCompatActivity() {
         CrashDiagnostics.record(this,"lifecycle:onPause")
         appearanceHandler.removeCallbacks(appearanceTick)
         try{locationManager.removeUpdates(locationListener)}catch(_:Exception){}
+        vehiclePositionAnimator?.cancel()
+        vehiclePositionAnimator=null
         if(sourceSignalReceiverRegistered) {
             runCatching { unregisterReceiver(sourceSignalReceiver) }
             sourceSignalReceiverRegistered=false
@@ -2908,6 +2910,8 @@ class MainActivity : AppCompatActivity() {
         CrashDiagnostics.record(this,"lifecycle:onDestroy")
         appearanceHandler.removeCallbacks(appearanceTick)
         if(::locationManager.isInitialized) runCatching { locationManager.removeUpdates(locationListener) }
+        vehiclePositionAnimator?.cancel()
+        vehiclePositionAnimator=null
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         worker.shutdownNow()
