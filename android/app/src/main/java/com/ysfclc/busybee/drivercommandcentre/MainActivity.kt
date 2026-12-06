@@ -31,6 +31,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.inputmethod.EditorInfo
 import android.view.View
 import android.util.Log
 import android.widget.ArrayAdapter
@@ -131,6 +132,8 @@ class MainActivity : AppCompatActivity() {
     private var routeDestinationInput:EditText?=null
     private var activeRoute:RoutePlan?=null
     private var driverMarker:Marker?=null
+    private var searchResultMarker:Marker?=null
+    private var lastNavigationProgressMeters=0.0
     private var followLocation=false
     private var centeredOnFirstFix=false
     private var navigating=false
@@ -349,6 +352,7 @@ class MainActivity : AppCompatActivity() {
         routeMarkers.forEach { active.removeAnnotation(it) };routeMarkers.clear()
         routePolyline?.let { active.removeAnnotation(it) };routePolyline=null
         driverMarker?.let { active.removeAnnotation(it) };driverMarker=null
+        searchResultMarker?.let { active.removeAnnotation(it) };searchResultMarker=null
     }
 
     private fun reloadMapStyle() {
@@ -539,16 +543,23 @@ class MainActivity : AppCompatActivity() {
             background=rounded(palette.overlay,18)
         }
         routeDestinationInput=EditText(this).apply {
-            hint="Where to?"
-            setSingleLine(true);textSize=13f;setTextColor(WHITE);setHintTextColor(MUTED)
+            hint="Search places or enter a destination"
+            setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_SEARCH
+            textSize=13f;setTextColor(WHITE);setHintTextColor(MUTED)
             setPadding(dp(12),dp(7),dp(9),dp(7));background=rounded(palette.field,11)
             layoutParams=LinearLayout.LayoutParams(0,dp(42),1f)
+            setOnEditorActionListener { _, actionId, _ ->
+                if(actionId==EditorInfo.IME_ACTION_SEARCH || actionId==EditorInfo.IME_ACTION_DONE) {
+                    searchMapPlaces(text.toString())
+                    true
+                } else false
+            }
         }
         mapDestinationField=routeDestinationInput
         val searchRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         searchRow.addView(routeDestinationInput)
-        searchRow.addView(action("GO",true){planRoute(routeDestinationInput?.text?.toString().orEmpty())},
-            LinearLayout.LayoutParams(dp(54),dp(42)).apply { marginStart=dp(6) })
+        searchRow.addView(action("SEARCH",true){searchMapPlaces(routeDestinationInput?.text?.toString().orEmpty())},
+            LinearLayout.LayoutParams(dp(76),dp(42)).apply { marginStart=dp(6) })
         bottom.addView(searchRow)
         routeSummary=label("Ready · route estimates exclude live traffic",9f,MUTED,false).apply {
             setPadding(dp(2),dp(6),0,0); maxLines=1; visibility=View.GONE
@@ -631,71 +642,83 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this,"Native screen capture stopped.",Toast.LENGTH_SHORT).show()
     }
 
-    private fun planRoute(query:String) {
-        if(!mapStyleState.isReady) {
-            routeSummary?.text="Map is still loading. Try again in a moment."
-            routeSummary?.visibility=View.VISIBLE
-            return
+    /** Search places in BusyBee first; each result can be previewed or routed to. */
+    private fun searchMapPlaces(query:String) {
+        val clean=query.trim()
+        if(clean.isBlank()) { Toast.makeText(this,"Search for a place or address first.",Toast.LENGTH_SHORT).show(); return }
+        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val near=fix?.let { LatLng(it.latitude,it.longitude) }
+        routeSummary?.text="Searching places near your map…"
+        routeSummary?.visibility=View.VISIBLE
+        worker.execute {
+            try {
+                val candidates=RoutePlanner.searchDestinations(clean,near)
+                uiCallbacks.post {
+                    if(candidates.isEmpty()) { routeSummary?.text="No matching places found. Try a more specific name or address."; return@post }
+                    val choose:(Int)->Unit={ index -> showDestinationActions(candidates[index]) }
+                    if(candidates.size==1) choose(0)
+                    else AlertDialog.Builder(this).setTitle("Places matching: $clean")
+                        .setItems(candidates.map { it.displayName }.toTypedArray()) { _, selected -> choose(selected) }
+                        .setNegativeButton("Cancel",null).show()
+                }
+            } catch(error:Exception) {
+                uiCallbacks.post {
+                    routeSummary?.text="Place search unavailable: ${error.message?.take(100) ?: error.javaClass.simpleName}"
+                    mapStatus?.text="● SEARCH UNAVAILABLE"
+                }
+            }
         }
-        if(query.isBlank()) {
-            Toast.makeText(this,"Enter a destination first.",Toast.LENGTH_SHORT).show()
-            return
-        }
+    }
+
+    private fun showDestinationActions(candidate:DestinationCandidate) {
+        AlertDialog.Builder(this).setTitle(candidate.displayName)
+            .setMessage("Preview this place on the BusyBee map, or calculate a driving route from your current GPS position?")
+            .setNeutralButton("Show on map") { _,_ -> showPlaceOnMap(candidate) }
+            .setPositiveButton("Get directions") { _,_ -> planRouteTo(candidate) }
+            .setNegativeButton("Cancel",null).show()
+    }
+
+    private fun showPlaceOnMap(candidate:DestinationCandidate) {
+        val active=map ?: return
+        if(!mapStyleState.isReady) { routeSummary?.text="Map is still loading. Try again in a moment."; return }
+        searchResultMarker?.let { active.removeAnnotation(it) }
+        val icon=IconFactory.getInstance(this).fromBitmap(MapIconArtwork.routeEndpoint(this,true,daylightPhase==DaylightPhase.NIGHT))
+        searchResultMarker=active.addMarker(MarkerOptions().position(candidate.location).title(candidate.displayName)
+            .snippet("Place search · OpenStreetMap / Nominatim").icon(icon))
+        active.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(candidate.location)
+            .zoom(17.2).tilt(if(tilted)48.0 else 0.0).build()),550)
+        routeSummary?.text="PLACE · ${candidate.displayName}"
+        routeSummary?.visibility=View.VISIBLE
+        mapStatus?.text="● PLACE FOUND"
+    }
+
+    private fun planRouteTo(candidate:DestinationCandidate) {
+        if(!mapStyleState.isReady) { routeSummary?.text="Map is still loading. Try again in a moment."; routeSummary?.visibility=View.VISIBLE; return }
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
         val origin=fix?.let { LatLng(it.latitude,it.longitude) }
         if(origin==null) {
             routeSummary?.text="Waiting for a fresh GPS fix. Tap LOCATE and try again."
-            routeSummary?.visibility=View.VISIBLE
-            requestLocation()
-            return
+            routeSummary?.visibility=View.VISIBLE; requestLocation(); return
         }
-        routeSummary?.text="Searching destinations near your current location…"
+        routeSummary?.text="Calculating driving routes to ${candidate.displayName}…"
         routeSummary?.visibility=View.VISIBLE
         worker.execute {
             try {
-                val candidates=RoutePlanner.searchDestinations(query,origin)
-                require(candidates.isNotEmpty()) { "No matching destination was found in Poland" }
+                val plans=RoutePlanner.planAlternatives(origin,candidate)
                 uiCallbacks.post {
-                    val chooseDestination: (Int)->Unit = { selected ->
-                        val candidate=candidates[selected]
-                        routeSummary?.text="Calculating road routes to ${candidate.displayName}…"
-                        routeSummary?.visibility=View.VISIBLE
-                        worker.execute {
-                            try {
-                                val plans=RoutePlanner.planAlternatives(origin,candidate)
-                                uiCallbacks.post {
-                                    val labels=plans.mapIndexed { index, plan ->
-                                        val kind=if(index==0)"FASTEST" else "ALTERNATIVE $index"
-                                        String.format(Locale.US,"%s · %.1f km · %.0f min",kind,plan.distanceKm,plan.durationMinutes)
-                                    }.toTypedArray()
-                                    if(plans.size==1) displayRoute(plans.first(),origin,"FASTEST")
-                                    else AlertDialog.Builder(this)
-                                        .setTitle("Choose route · ETA excludes live traffic")
-                                        .setItems(labels) { _, routeIndex ->
-                                            displayRoute(plans[routeIndex],origin,if(routeIndex==0)"FASTEST" else "ALTERNATIVE $routeIndex")
-                                        }
-                                        .setNegativeButton("Cancel",null)
-                                        .show()
-                                }
-                            } catch(error:Exception) {
-                                uiCallbacks.post {
-                                    routeSummary?.text="Route unavailable: ${error.javaClass.simpleName}. Check connection and try again."
-                                    mapStatus?.text="● ROUTING UNAVAILABLE"
-                                }
-                            }
-                        }
-                    }
-                    if(candidates.size==1) chooseDestination(0)
-                    else AlertDialog.Builder(this)
-                        .setTitle("Choose destination")
-                        .setItems(candidates.map { it.displayName }.toTypedArray()) { _, selected -> chooseDestination(selected) }
-                        .setNegativeButton("Cancel",null)
-                        .show()
+                    val labels=plans.mapIndexed { index, plan ->
+                        val kind=if(index==0)"FASTEST" else "ALTERNATIVE $index"
+                        String.format(Locale.US,"%s · %.1f km · %.0f min",kind,plan.distanceKm,plan.durationMinutes)
+                    }.toTypedArray()
+                    if(plans.size==1) displayRoute(plans.first(),origin,"FASTEST")
+                    else AlertDialog.Builder(this).setTitle("Choose route · ETA excludes live traffic")
+                        .setItems(labels) { _, routeIndex -> displayRoute(plans[routeIndex],origin,if(routeIndex==0)"FASTEST" else "ALTERNATIVE $routeIndex") }
+                        .setNegativeButton("Cancel",null).show()
                 }
             } catch(error:Exception) {
                 uiCallbacks.post {
-                    routeSummary?.text="Destination search failed: ${error.javaClass.simpleName}"
-                    mapStatus?.text="● SEARCH UNAVAILABLE"
+                    routeSummary?.text="Route unavailable: ${error.message?.take(100) ?: error.javaClass.simpleName}"
+                    mapStatus?.text="● ROUTING UNAVAILABLE"
                 }
             }
         }
@@ -716,6 +739,8 @@ class MainActivity : AppCompatActivity() {
         map?.addMarker(MarkerOptions().position(plan.destination).title("Destination").snippet(plan.destinationName).icon(destinationIcon))?.let{routeMarkers.add(it)}
         activeRoute=plan
         navigationStepIndex=0
+        lastNavigationProgressMeters=0.0
+        searchResultMarker?.let { map?.removeAnnotation(it) };searchResultMarker=null
         routeSummary?.text=String.format(Locale.US,"%s · %.1f km · %.0f min · no live traffic",kind,plan.distanceKm,plan.durationMinutes)
         routeSummary?.visibility=View.VISIBLE
         navigationInstruction?.text=plan.steps.firstOrNull { it.type!="depart" }?.instruction ?: "Follow the highlighted route."
@@ -756,6 +781,7 @@ class MainActivity : AppCompatActivity() {
         offRouteReadings=0
         navigationAnnouncementStage=0
         val progress=RoutePlanner.progressMeters(LatLng(fix.latitude,fix.longitude),route.points)
+        lastNavigationProgressMeters=progress
         navigationStepIndex=route.steps.indexOfFirst {
             it.type!="depart" && it.type!="arrive" && it.distanceAlongRouteMeters >= progress-40.0
         }.let { if(it<0) route.steps.lastIndex else it }
@@ -783,6 +809,7 @@ class MainActivity : AppCompatActivity() {
         rerouteInProgress=false
         offRouteReadings=0
         navigationAnnouncementStage=0
+        lastNavigationProgressMeters=0.0
         navigationStatus?.text=message.uppercase(Locale.getDefault())
         navigationStatus?.visibility=View.GONE
         navigationInstruction?.visibility=View.GONE
@@ -948,7 +975,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateNavigation(location:Location) {
         val route=activeRoute ?: return
         val current=LatLng(location.latitude,location.longitude)
-        val progress=RoutePlanner.progressMeters(current,route.points)
+        val progress=maxOf(lastNavigationProgressMeters,RoutePlanner.progressMeters(current,route.points))
+        lastNavigationProgressMeters=progress
         val remaining=(route.distanceKm*1000.0-progress).coerceAtLeast(0.0)
         if(remaining<35.0 || RoutePlanner.distanceMeters(current,route.destination)<35.0) {
             stopNavigation("You have arrived",announce=false)
@@ -1001,7 +1029,8 @@ class MainActivity : AppCompatActivity() {
                             displayRoute(updated,current,"REROUTED")
                             navigating=true
                             followLocation=true
-                            navigationStepIndex=updated.steps.indexOfFirst { it.type!="depart" && it.type!="arrive" }.let { if(it<0) updated.steps.lastIndex else it }
+                            lastNavigationProgressMeters=RoutePlanner.progressMeters(current,updated.points)
+                            navigationStepIndex=updated.steps.indexOfFirst { it.type!="depart" && it.type!="arrive" && it.distanceAlongRouteMeters>=lastNavigationProgressMeters-40.0 }.let { if(it<0) updated.steps.lastIndex else it }
                             navigationAnnouncementStage=0
                             navigationStatus?.text="ROUTE UPDATED · CONTINUE"
                             speak("Route updated. ${updated.steps.getOrNull(navigationStepIndex)?.instruction ?: "Continue to destination."}")
@@ -1022,8 +1051,11 @@ class MainActivity : AppCompatActivity() {
         val route=activeRoute
         if(route==null) { Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show();return }
         val uri=Uri.parse("google.navigation:q="+route.destination.latitude+","+route.destination.longitude+"&mode=d")
-        try { startActivity(Intent(Intent.ACTION_VIEW,uri)) }
-        catch(_:Exception) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("geo:"+route.destination.latitude+","+route.destination.longitude))) }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage("com.google.android.apps.maps"))
+        } catch(_:Exception) {
+            Toast.makeText(this,"Google Maps is not installed. BusyBee's in-app route remains available.",Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshRoadIntelligence() {
