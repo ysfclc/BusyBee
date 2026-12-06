@@ -103,6 +103,9 @@ class MainActivity : AppCompatActivity() {
     private var daylightPhase=DaylightPhase.NIGHT
     private var palette=BusyBeePalettes.forPhase(daylightPhase)
     private var activeMapStyleUri=""
+    private lateinit var driveSessionStore:DriveSessionStore
+    private var restoredDriveSession:DriveSessionSnapshot?=null
+    private var lastDriveSessionWriteAt=0L
     private var activeRouteOrigin:LatLng?=null
     private val themedActions=java.util.WeakHashMap<TextView,Boolean>()
     private var mapTopChrome:LinearLayout?=null
@@ -239,6 +242,13 @@ class MainActivity : AppCompatActivity() {
         CrashDiagnostics.install(this)
         CrashDiagnostics.record(this, "activity:onCreate")
         commands=DriverCommandStore(this);mirror=DriverMirrorStore(this)
+        driveSessionStore=DriveSessionStore(this)
+        restoredDriveSession=driveSessionStore.load()
+        restoredDriveSession?.let { session ->
+            activeRoute=session.route
+            activeRouteOrigin=session.origin
+            lastNavigationProgressMeters=session.progressMeters
+        }
         vehicleCategory=commands.vehicleProfile().category
         locationManager=getSystemService(LOCATION_SERVICE) as LocationManager
         textToSpeech=TextToSpeech(this) { status ->
@@ -387,8 +397,9 @@ class MainActivity : AppCompatActivity() {
         lastLocation?.let(::updateDriverLocation)
         renderRoadEvents()
         renderMapPlaces()
+        restoreDriveSessionPresentation()
         lastLocation?.let { maybeRefreshMapPlaces(LatLng(it.latitude,it.longitude),force=true) }
-        mapStatus?.text = "● MAP ONLINE"
+        mapStatus?.text = if(navigating) "● NAVIGATION GPS ACTIVE" else "● MAP ONLINE"
         refreshRoadIntelligence()
         requestLocation()
     }
@@ -538,6 +549,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Restores the route as a preview; interrupted turn-by-turn guidance requires explicit resume. */
+    private fun restoreDriveSessionPresentation() {
+        val session=restoredDriveSession ?: return
+        restoredDriveSession=null
+        activeRoute=session.route
+        activeRouteOrigin=session.origin
+        lastNavigationProgressMeters=session.progressMeters
+        navigating=false
+        redrawActiveRoute()
+        setMapWorkspaceExpanded(true)
+        routeSummary?.text=when(session.phase) {
+            DriveSessionPhase.INTERRUPTED -> "NAVIGATION PAUSED · ${session.route.destinationName} · confirm resume"
+            DriveSessionPhase.ARRIVED -> "ARRIVED · ${session.route.destinationName}"
+            else -> "ROUTE RESTORED · ${session.route.destinationName} · ${session.route.distanceKm.toInt()} km"
+        }
+        routeSummary?.visibility=View.VISIBLE
+        routeActions?.visibility=if(session.phase==DriveSessionPhase.ARRIVED) View.GONE else View.VISIBLE
+        startNavigationAction?.visibility=if(session.phase==DriveSessionPhase.ARRIVED) View.GONE else View.VISIBLE
+        startNavigationAction?.text=if(session.phase==DriveSessionPhase.INTERRUPTED) "Resume navigation" else "Start navigation"
+        stopNavigationAction?.visibility=View.GONE
+        addStopAction?.visibility=if(session.phase==DriveSessionPhase.ARRIVED) View.GONE else View.VISIBLE
+        navigationStatus?.visibility=View.GONE
+        navigationInstruction?.visibility=View.GONE
+        mapStatus?.text=if(session.phase==DriveSessionPhase.ARRIVED) "● DESTINATION REACHED" else "● ROUTE RESTORED"
+    }
     private fun redrawActiveRoute() {
         val route=activeRoute ?: return
         val active=map ?: return
@@ -1688,6 +1724,9 @@ class MainActivity : AppCompatActivity() {
         }
         map?.addMarker(MarkerOptions().position(plan.destination).title("Final destination").snippet(plan.destinationName).icon(destinationIcon))?.let{routeMarkers.add(it)}
         activeRoute=plan
+        driveSessionStore.saveRoute(plan,origin)
+        restoredDriveSession=null
+        startNavigationAction?.text="Start navigation"
         navigationStepIndex=0
         lastNavigationProgressMeters=0.0
         searchResultMarker?.let { map?.removeAnnotation(it) };searchResultMarker=null
@@ -1740,6 +1779,8 @@ class MainActivity : AppCompatActivity() {
         navigationAnnouncementStage=0
         val progress=RoutePlanner.progressMeters(LatLng(fix.latitude,fix.longitude),route.points)
         lastNavigationProgressMeters=progress
+        driveSessionStore.markNavigating(progress)
+        lastDriveSessionWriteAt=SystemClock.elapsedRealtime()
         navigationStepIndex=NavigationGuidance.initialStepIndex(route.steps,progress)
         startLocationUpdates()
         updateNavigationCamera(fix)
@@ -1761,6 +1802,10 @@ class MainActivity : AppCompatActivity() {
     private fun stopNavigation(message:String,announce:Boolean=true) {
         val wasNavigating=navigating
         navigating=false
+        val arrived=message.equals("You have arrived",ignoreCase=true)
+        if(::driveSessionStore.isInitialized && activeRoute!=null) {
+            if(arrived) driveSessionStore.markArrived() else driveSessionStore.markRoutePreview()
+        }
         setMapWorkspaceExpanded(false)
         followLocation=false
         rerouteInProgress=false
@@ -1770,11 +1815,20 @@ class MainActivity : AppCompatActivity() {
         navigationStatus?.text=message.uppercase(Locale.getDefault())
         navigationStatus?.visibility=View.GONE
         navigationInstruction?.visibility=View.GONE
-        if(activeRoute!=null) {
+        if(activeRoute!=null && arrived) {
+            routeSummary?.text="ARRIVED · ${activeRoute?.destinationName.orEmpty()}"
+            routeSummary?.visibility=View.VISIBLE
+            routeActions?.visibility=View.GONE
+            startNavigationAction?.visibility=View.GONE
+            stopNavigationAction?.visibility=View.GONE
+            addStopAction?.visibility=View.GONE
+        } else if(activeRoute!=null) {
             routeSummary?.visibility=View.VISIBLE
             routeActions?.visibility=View.VISIBLE
             startNavigationAction?.visibility=View.VISIBLE
+            startNavigationAction?.text="Start navigation"
             stopNavigationAction?.visibility=View.GONE
+            addStopAction?.visibility=View.VISIBLE
         } else {
             routeActions?.visibility=View.GONE
         }
@@ -2116,6 +2170,11 @@ class MainActivity : AppCompatActivity() {
         val current=LatLng(location.latitude,location.longitude)
         val progress=NavigationGuidance.monotonicProgress(lastNavigationProgressMeters,RoutePlanner.progressMeters(current,route.points))
         lastNavigationProgressMeters=progress
+        val sessionWriteAt=SystemClock.elapsedRealtime()
+        if(sessionWriteAt-lastDriveSessionWriteAt>=15_000L) {
+            driveSessionStore.updateProgress(progress)
+            lastDriveSessionWriteAt=sessionWriteAt
+        }
         val remaining=(route.distanceKm*1000.0-progress).coerceAtLeast(0.0)
         if(remaining<35.0 || RoutePlanner.distanceMeters(current,route.destination)<35.0) {
             stopNavigation("You have arrived",announce=false)
