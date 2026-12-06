@@ -86,7 +86,7 @@ object RoutePlanner {
         val coordinates = (listOf(origin) + destinations.map { it.location }).joinToString(";") {
             String.format(Locale.US, "%.6f,%.6f", it.longitude, it.latitude)
         }
-        val routeUrl = OSRM + coordinates + "?overview=full&geometries=geojson&steps=true&alternatives=0"
+        val routeUrl = OSRM + coordinates + "?overview=full&geometries=geojson&steps=true&alternatives=false"
         return parseRouteResponse(
             request(routeUrl),
             destinations.last().location,
@@ -150,28 +150,39 @@ object RoutePlanner {
     private fun parseSteps(legs: JSONArray?, points: List<LatLng>): List<RouteStep> {
         if (legs == null) return emptyList()
         val out = mutableListOf<RouteStep>()
+        var cumulativeDistanceMeters = 0.0
         for (legIndex in 0 until legs.length()) {
             val steps = legs.optJSONObject(legIndex)?.optJSONArray("steps") ?: continue
             for (stepIndex in 0 until steps.length()) {
                 val step = steps.optJSONObject(stepIndex) ?: continue
-                val maneuver = step.optJSONObject("maneuver") ?: continue
-                val location = maneuver.optJSONArray("location") ?: continue
-                if (location.length() < 2) continue
+                val stepDistance = step.optDouble("distance", 0.0).coerceAtLeast(0.0)
+                val maneuver = step.optJSONObject("maneuver")
+                val location = maneuver?.optJSONArray("location")
+                if (location == null || location.length() < 2) {
+                    cumulativeDistanceMeters += stepDistance
+                    continue
+                }
                 val point = LatLng(location.optDouble(1, Double.NaN), location.optDouble(0, Double.NaN))
-                if (!validCoordinate(point)) continue
+                if (!validCoordinate(point)) {
+                    cumulativeDistanceMeters += stepDistance
+                    continue
+                }
                 val type = maneuver.optString("type", "continue")
                 val modifier = maneuver.optString("modifier", "")
                 val road = step.optString("name", "").trim().ifBlank { step.optString("ref", "").trim() }
-                val alongRoute = projectToRoute(point, points).progressMeters
+                // OSRM step order is authoritative. Accumulating each leg's step
+                // distance avoids snapping repeated junction coordinates to an
+                // earlier occurrence on looping or multi-leg geometry.
                 out.add(
                     RouteStep(
                         instruction(type, modifier, road, maneuver.optInt("exit", -1)),
                         type, modifier, road,
-                        step.optDouble("distance", 0.0).coerceAtLeast(0.0),
+                        stepDistance,
                         step.optDouble("duration", 0.0).coerceAtLeast(0.0),
-                        point, alongRoute
+                        point, cumulativeDistanceMeters
                     )
                 )
+                cumulativeDistanceMeters += stepDistance
             }
         }
         // OSRM emits maneuvers in road-traversal order. Keep that order; sorting by
