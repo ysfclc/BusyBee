@@ -8,6 +8,7 @@ import android.util.Log
 import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Read-only observer for explicitly selected ride-driver packages.
@@ -22,6 +23,10 @@ class DriverAppAccessibilityService : AccessibilityService() {
     private val lastSnapshotFingerprintByPackage = mutableMapOf<String,String>()
     private val lastSnapshotAtByPackage = mutableMapOf<String,Long>()
     private val providerEventExecutor = Executors.newSingleThreadExecutor()
+    private val captureStoreLazy = lazy { DriverAppCaptureStore(applicationContext) }
+    private val captureStore by captureStoreLazy
+    private val mirrorStoreLazy = lazy { DriverMirrorStore(applicationContext) }
+    private val mirrorStore by mirrorStoreLazy
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
@@ -54,7 +59,7 @@ class DriverAppAccessibilityService : AccessibilityService() {
         lastSnapshotAtByPackage[packageName] = now
 
         val rowId = runCatching {
-            DriverAppCaptureStore(applicationContext).save(parsed)
+            captureStore.save(parsed)
         }.getOrElse {
             Log.w(TAG, "Could not persist a driver-app observation", it)
             -1L
@@ -63,7 +68,7 @@ class DriverAppAccessibilityService : AccessibilityService() {
             ProviderScreenEventProjector.project(parsed,rowId,packageName,now)?.let { providerEvent ->
                 providerEventExecutor.execute {
                     runCatching {
-                        val repository=SqliteProviderEventRepository(DriverMirrorStore(applicationContext))
+                        val repository=SqliteProviderEventRepository(mirrorStore)
                         val result=ProviderEventIngestor(repository).ingest(listOf(providerEvent))
                         if(result.accepted>0) {
                             applicationContext.sendBroadcast(
@@ -89,6 +94,9 @@ class DriverAppAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         providerEventExecutor.shutdown()
+        runCatching { providerEventExecutor.awaitTermination(1500L,TimeUnit.MILLISECONDS) }
+        if(captureStoreLazy.isInitialized()) runCatching { captureStore.close() }
+        if(mirrorStoreLazy.isInitialized()) runCatching { mirrorStore.close() }
         super.onDestroy()
     }
 
