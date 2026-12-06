@@ -3,6 +3,7 @@ package com.ysfclc.busybee.drivercommandcentre
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.animation.ValueAnimator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
@@ -31,11 +32,13 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.animation.LinearInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.view.View
 import android.util.Log
@@ -102,6 +105,8 @@ class MainActivity : AppCompatActivity() {
     private var activeRouteOrigin:LatLng?=null
     private val themedActions=java.util.WeakHashMap<TextView,Boolean>()
     private var mapTopChrome:LinearLayout?=null
+    private var mapQuickFilters:View?=null
+    private var navigationTopChrome:LinearLayout?=null
     private var mapBottomChrome:LinearLayout?=null
     private var mapDestinationField:EditText?=null
     private var rootContainer:LinearLayout?=null
@@ -136,6 +141,8 @@ class MainActivity : AppCompatActivity() {
     private var smoothedNavigationBearing:Double?=null
     private val reportMarkers=mutableListOf<Marker>()
     private val routeMarkers=mutableListOf<Marker>()
+    private var routeGlowPolyline:Polyline?=null
+    private var routeCasingPolyline:Polyline?=null
     private var routePolyline:Polyline?=null
     private var routeSummary:TextView?=null
     private var routeActions:LinearLayout?=null
@@ -144,6 +151,8 @@ class MainActivity : AppCompatActivity() {
     private var routeDestinationInput:EditText?=null
     private var activeRoute:RoutePlan?=null
     private var driverMarker:Marker?=null
+    private var vehiclePositionAnimator:ValueAnimator?=null
+    private var lastNavigationCameraAt=0L
     private var followLocation=false
     private var centeredOnFirstFix=false
     private var navigating=false
@@ -378,6 +387,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateMapChromePalette() {
         mapTopChrome?.background=rounded(palette.overlay,18)
+        navigationTopChrome?.background=rounded(palette.overlay,20)
         mapBottomChrome?.background=rounded(palette.overlay,18)
         mapDestinationField?.apply {
             setTextColor(WHITE)
@@ -399,7 +409,10 @@ class MainActivity : AppCompatActivity() {
         lastRenderedPlaceZoom=-1.0
         reportMarkers.forEach { active.removeAnnotation(it) };reportMarkers.clear()
         routeMarkers.forEach { active.removeAnnotation(it) };routeMarkers.clear()
+        routeGlowPolyline?.let { active.removeAnnotation(it) };routeGlowPolyline=null
+        routeCasingPolyline?.let { active.removeAnnotation(it) };routeCasingPolyline=null
         routePolyline?.let { active.removeAnnotation(it) };routePolyline=null
+        vehiclePositionAnimator?.cancel();vehiclePositionAnimator=null
         driverMarker?.let { active.removeAnnotation(it) };driverMarker=null
     }
 
@@ -435,11 +448,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun drawRouteLine(active:MapLibreMap,points:List<LatLng>) {
+        routeGlowPolyline?.let { active.removeAnnotation(it) }
+        routeCasingPolyline?.let { active.removeAnnotation(it) }
+        routePolyline?.let { active.removeAnnotation(it) }
+        val casing=if(daylightPhase==DaylightPhase.DAY) 0xEFFFFFFF.toInt() else 0xE60A222B.toInt()
+        routeGlowPolyline=active.addPolyline(
+            PolylineOptions().addAll(points).color(0x5518D7AE).width(17f)
+        )
+        routeCasingPolyline=active.addPolyline(
+            PolylineOptions().addAll(points).color(casing).width(12f)
+        )
+        routePolyline=active.addPolyline(
+            PolylineOptions().addAll(points).color(0xFF20DDB0.toInt()).width(7f)
+        )
+    }
+
     private fun redrawActiveRoute() {
         val route=activeRoute ?: return
         val active=map ?: return
         if(!mapStyleState.isReady) return
-        routePolyline=active.addPolyline(PolylineOptions().addAll(route.points).color(MINT).width(5f))
+        drawRouteLine(active,route.points)
         val origin=activeRouteOrigin ?: lastLocation?.let { LatLng(it.latitude,it.longitude) }
         val factory=IconFactory.getInstance(this)
         val night=daylightPhase==DaylightPhase.NIGHT
@@ -515,7 +544,7 @@ class MainActivity : AppCompatActivity() {
         CrashDiagnostics.record(this,"tab:$destination")
         val mapSelected=destination=="DRIVE"
         appHeader.visibility=if(mapSelected) View.GONE else View.VISIBLE
-        nav.visibility=View.VISIBLE
+        nav.visibility=if(mapSelected) View.GONE else View.VISIBLE
         selectedTab=destination
         nav.setBackgroundColor(PANEL)
         navButtons.forEach { (key,b) ->
@@ -1150,9 +1179,11 @@ class MainActivity : AppCompatActivity() {
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
         mapSearchPanel?.visibility=View.GONE
         stopNavigation("Route ready",announce=false)
-        routePolyline?.let { map?.removeAnnotation(it) }
+        routeGlowPolyline?.let { map?.removeAnnotation(it) };routeGlowPolyline=null
+        routeCasingPolyline?.let { map?.removeAnnotation(it) };routeCasingPolyline=null
+        routePolyline?.let { map?.removeAnnotation(it) };routePolyline=null
         routeMarkers.forEach { map?.removeAnnotation(it) };routeMarkers.clear()
-        routePolyline=map?.addPolyline(PolylineOptions().addAll(plan.points).color(MINT).width(5f))
+        map?.let { drawRouteLine(it,plan.points) }
         activeRouteOrigin=origin
         val markerFactory=IconFactory.getInstance(this)
         val markerNight=daylightPhase==DaylightPhase.NIGHT
