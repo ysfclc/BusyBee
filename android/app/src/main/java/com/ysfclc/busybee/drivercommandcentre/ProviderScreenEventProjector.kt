@@ -43,7 +43,7 @@ internal object ProviderScreenEventProjector {
                 retention = EvidenceRetention.LIMITED,
                 redacted = true
             ),
-            dedupeKey = "accessibility-ui:$observationId"
+            dedupeKey = "accessibility-ui:${provider.name.lowercase(Locale.ROOT)}:${type.name.lowercase(Locale.ROOT)}:$fingerprint:${observation.capturedAt / 120_000L}"
         )
     }
 
