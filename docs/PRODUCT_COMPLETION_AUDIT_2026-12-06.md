@@ -26,7 +26,8 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - [x] Make visible POI markers selectable and provide in-app place details, saved-place action and route action.
 - [ ] Validate POI hit targets, detail panel placement, marker density and actions on a physical Android device.
 - [ ] Replace the generic-looking vehicle marker with one deliberate taxi/vehicle silhouette system. It must remain recognisable at normal zoom, 2D/3D tilt, all headings and day/night styles; vehicle category must visibly affect the silhouette.
-- [ ] Make navigation mode visually distinct from Explore: reduce POI/filter clutter, prioritise next manoeuvre, distance, remaining route and a clear exit/recenter action.
+- [x] Make navigation mode visually distinct from Explore: hide the Explore filter rail and offer pulse, prioritise a dedicated top manoeuvre prompt with direction/distance, and keep the bottom driver dock compact.
+- [x] Improve the existing taxi marker's legibility with a larger 76 dp render and a higher-contrast roof light; final visual acceptance still requires device review.
 - [ ] Improve route hierarchy and camera behaviour so the highlighted route, current vehicle position, next turn and destination read as one connected navigation scene.
 - [ ] Audit every visible map marker/action (route endpoints, reports, road events, POIs and search result) for a meaningful tap outcome. No decorative dead-end pins.
 
@@ -78,6 +79,14 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #816](https://github.com/ysfclc/BusyBee/actions/runs/47692033333).
 - Physical-device interaction and visual acceptance remain pending.
 
+## Released Drive-session increment
+
+- PR #45 merged as `6ca1d13584c987201b22854b5ffe11f778a7d8ff`.
+- Signed APK: [BusyBee build-818](https://github.com/ysfclc/BusyBee/releases/tag/build-818).
+- APK SHA-256: `05a42b28c4698b26265fa147305d94b2e720a8eba42a85a2f51b1b10940d2331`.
+- Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #818](https://github.com/ysfclc/BusyBee/actions/runs/47693239794).
+- Process-restored navigation requires explicit resume; provider active-trip state remains separate and unimplemented.
+
 ## Current increment
 
-The next increment persists the selected route, ordered personal stops, navigation phase and progress. Process-restored guidance is demoted to an interrupted preview and requires explicit user resume. Provider active-trip state remains separate and unimplemented.
+The navigation cockpit replaces the Explore filter rail with a dedicated top turn prompt, direction glyph and live distance-to-turn label. It hides the offer pulse and search panel during guidance, keeps the bottom driver dock compact, and enlarges the taxi marker/roof light for better map visibility. UI tests cover prompt formatting and marker dimensions; physical-device visual acceptance remains pending.
