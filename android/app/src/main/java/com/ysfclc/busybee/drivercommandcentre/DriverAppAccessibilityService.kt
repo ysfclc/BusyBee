@@ -26,6 +26,7 @@ class DriverAppAccessibilityService : AccessibilityService() {
 
         val packageName = event.packageName?.toString() ?: return
         val platform = RidePlatformPackages.platformFor(packageName) ?: return
+        if (!ConnectedAppStore.isAccessibilityCaptureEnabled(applicationContext, packageName)) return
 
         val now = System.currentTimeMillis()
         if (now - (lastReadAtByPackage[packageName] ?: 0L) < MIN_EVENT_INTERVAL_MS) return

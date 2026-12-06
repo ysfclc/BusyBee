@@ -2,6 +2,7 @@ package com.ysfclc.busybee.drivercommandcentre
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LegacyProviderActivityProjectorTest {
@@ -18,6 +19,18 @@ class LegacyProviderActivityProjectorTest {
     fun identicalNotificationTextFromDifferentNotificationsDoesNotCollapse() {
         assertEquals(LegacyProviderEventPolicy.notificationDedupeKey(42L), LegacyProviderEventPolicy.notificationDedupeKey(42L))
         assertNotEquals(LegacyProviderEventPolicy.notificationDedupeKey(42L), LegacyProviderEventPolicy.notificationDedupeKey(43L))
+    }
+
+    @Test
+    fun legacyCompletenessDropsFieldsOutsideTheRecordTypeContract() {
+        val candidate = setOf("pickup", "dropoff", "distanceKm", "durationMinutes", "gross", "fees", "bonus", "amount")
+        val payout = LegacyProviderEventPolicy.completeness(setOf("amount"), candidate)
+        assertEquals(setOf("amount"), payout.presentFields)
+        assertEquals(emptySet<String>(), payout.missingFields)
+
+        val unknown = LegacyProviderEventPolicy.completeness(setOf("sourceRecord"), candidate + "sourceRecord")
+        assertEquals(setOf("sourceRecord"), unknown.presentFields)
+        assertTrue(unknown.isComplete)
     }
 
     @Test

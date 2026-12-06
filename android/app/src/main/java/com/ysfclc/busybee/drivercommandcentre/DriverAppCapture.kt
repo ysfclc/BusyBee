@@ -29,11 +29,9 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * A user-started, Android system-approved bridge for reading visible Uber/Bolt
- * Driver screens. Frames are OCR'd locally; screenshots are never persisted or
- * uploaded. Extracted text and a rule-based parser-confidence hint are retained
- * for review; that hint is not a factual accuracy probability. Nothing enters earnings
- * until the driver confirms the values.
+ * Legacy whole-display MediaProjection capture. Start is intentionally disabled:
+ * the old mirror could include unrelated apps and had no trustworthy package identity.
+ * Kept only so an old running service can be stopped and its historical rows migrated.
  */
 data class NativeDriverObservation(
     val id: Long = 0,
@@ -47,7 +45,8 @@ data class NativeDriverObservation(
     val sourceType: String = "MEDIA_PROJECTION_OCR",
     val pickup: String? = null,
     val dropoff: String? = null,
-    val parseConfidence: Double = 0.0
+    val parseConfidence: Double = 0.0,
+    val captureScope: String = "PACKAGE_SCOPED"
 )
 
 data class ParsedDriverScreen(
@@ -95,12 +94,19 @@ object DriverScreenTextParser {
         if (visibleText.length < 12) return null
 
         val lower = visibleText.lowercase(Locale.ROOT)
+        // Generic words such as "trip", "km", "min", "pickup" or "accept" are
+        // not sufficient evidence that the current screen represents a financial event.
+        // They may justify retaining an observation, but never assigning its event type.
         val relevant = listOf(
-            "trip", "ride", "earnings", "earning", "fare", "pickup", "dropoff",
-            "destination", "accept", "completed", "today", "payment", "payout",
-            "przejazd", "kurs", "zarobki", "przychod", "przychód", "opłata",
-            "odbiór", "miejsce odbioru", "cel podróży", "zaakceptuj", "zakończ",
-            "ukończ", "dzisiaj", "wypłata", "zł", "pln", "km", "min"
+            "trip details", "ride details", "trip complete", "ride complete",
+            "completed trip", "completed ride", "trip summary", "ride summary",
+            "active trip", "active ride", "trip request", "ride request",
+            "new trip", "new ride", "offer", "request", "earnings", "earning",
+            "fare", "pickup", "dropoff", "destination", "payment", "payout",
+            "today's total", "weekly total", "przejazd", "kurs", "zarobki",
+            "przychod", "przychód", "opłata", "odbiór", "miejsce odbioru",
+            "cel podróży", "zaakceptuj", "zakończ", "ukończ", "dzisiaj",
+            "wypłata", "zł", "pln"
         ).any(lower::contains)
         if (!relevant) return null
 
@@ -111,10 +117,22 @@ object DriverScreenTextParser {
         val distance = distancePattern.find(visibleText)?.groupValues?.getOrNull(1)
             ?.replace(',', '.')?.toDoubleOrNull()
         val duration = durationPattern.find(visibleText)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        // Classification is intentionally conservative and ordered by completed
+        // financial/driver activity before offer language. Pickup/drop-off labels,
+        // generic "accept" controls and distance/time units are not offer evidence.
         val screenType = when {
-            listOf("earnings", "payout", "payment", "today's total", "weekly total", "zarobki", "przychód", "przychody", "wypłata", "rozliczenie").any(lower::contains) -> "EARNINGS"
-            listOf("accept", "pickup", "dropoff", "destination", "offer", "zaakceptuj", "odbiór", "cel podróży", "oferta").any(lower::contains) -> "OFFER"
-            listOf("trip complete", "ride complete", "completed trip", "trip details", "zakończono przejazd", "przejazd zakończony", "ukończono kurs").any(lower::contains) -> "TRIP"
+            listOf("earnings", "earning", "payout", "payment", "today's total", "weekly total",
+                "zarobki", "przychód", "przychody", "wypłata", "rozliczenie").any(lower::contains) -> "EARNINGS"
+            listOf("trip complete", "ride complete", "completed trip", "completed ride",
+                "trip details", "ride details", "trip summary", "ride summary", "trip receipt",
+                "ride receipt", "zakończono przejazd", "przejazd zakończony", "ukończono kurs",
+                "szczegóły przejazdu", "podsumowanie przejazdu").any(lower::contains) -> "TRIP"
+            listOf("trip in progress", "ride in progress", "active trip", "active ride",
+                "on trip", "on ride", "przejazd w toku", "kurs w trakcie").any(lower::contains) -> "TRIP"
+            listOf("new trip offer", "new ride offer", "new trip request", "new ride request",
+                "trip request", "ride request", "new offer", "offer details", "offer received",
+                "offer expires", "nowa oferta", "nowy kurs", "zaakceptuj ofertę",
+                "zaakceptuj kurs", "oferta przejazdu").any(lower::contains) -> "OFFER"
             else -> "DRIVER SCREEN"
         }
 
@@ -178,7 +196,7 @@ object DriverScreenTextParser {
 }
 
 class DriverAppCaptureStore(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "busybee_native_app_capture.db", null, 3) {
+    SQLiteOpenHelper(context.applicationContext, "busybee_native_app_capture.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -195,7 +213,8 @@ class DriverAppCaptureStore(context: Context) :
                 source_type TEXT NOT NULL DEFAULT 'MEDIA_PROJECTION_OCR',
                 pickup TEXT,
                 dropoff TEXT,
-                parse_confidence REAL NOT NULL DEFAULT 0.0
+                parse_confidence REAL NOT NULL DEFAULT 0.0,
+                capture_scope TEXT NOT NULL DEFAULT 'PACKAGE_SCOPED'
             )""".trimIndent()
         )
         db.execSQL("CREATE INDEX observations_time_idx ON observations(captured_at DESC)")
@@ -209,6 +228,10 @@ class DriverAppCaptureStore(context: Context) :
         }
         if (oldVersion < 3) {
             db.execSQL("ALTER TABLE observations ADD COLUMN parse_confidence REAL NOT NULL DEFAULT 0.0")
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE observations ADD COLUMN capture_scope TEXT NOT NULL DEFAULT 'PACKAGE_SCOPED'")
+            db.execSQL("UPDATE observations SET capture_scope='UNSCOPED_LEGACY_FULL_DISPLAY' WHERE source_type='MEDIA_PROJECTION_OCR'")
         }
     }
 
@@ -232,6 +255,7 @@ class DriverAppCaptureStore(context: Context) :
             if (observation.pickup == null) putNull("pickup") else put("pickup", observation.pickup)
             if (observation.dropoff == null) putNull("dropoff") else put("dropoff", observation.dropoff)
             put("parse_confidence", observation.parseConfidence.coerceIn(0.0, 1.0))
+            put("capture_scope", if (observation.sourceType == "ACCESSIBILITY_UI") "PACKAGE_SCOPED" else "UNSCOPED_LEGACY_FULL_DISPLAY")
             if (observation.detectedAmount == null) putNull("detected_amount") else put("detected_amount", observation.detectedAmount)
             if (observation.distanceKm == null) putNull("distance_km") else put("distance_km", observation.distanceKm)
             if (observation.durationMinutes == null) putNull("duration_minutes") else put("duration_minutes", observation.durationMinutes)
@@ -244,7 +268,7 @@ class DriverAppCaptureStore(context: Context) :
     fun recent(limit: Int = 30): List<NativeDriverObservation> {
         val result = mutableListOf<NativeDriverObservation>()
         readableDatabase.rawQuery(
-            """SELECT id,platform,screen_type,captured_at,visible_text,detected_amount,distance_km,duration_minutes,source_type,pickup,dropoff,parse_confidence
+            """SELECT id,platform,screen_type,captured_at,visible_text,detected_amount,distance_km,duration_minutes,source_type,pickup,dropoff,parse_confidence,capture_scope
                FROM observations ORDER BY captured_at DESC,id DESC LIMIT ?""".trimIndent(),
             arrayOf(limit.coerceIn(1, 200).toString())
         ).use { cursor ->
@@ -262,7 +286,8 @@ class DriverAppCaptureStore(context: Context) :
                         sourceType = cursor.getString(8),
                         pickup = if (cursor.isNull(9)) null else cursor.getString(9),
                         dropoff = if (cursor.isNull(10)) null else cursor.getString(10),
-                        parseConfidence = cursor.getDouble(11)
+                        parseConfidence = cursor.getDouble(11),
+                        captureScope = cursor.getString(12)
                     )
                 )
             }
@@ -272,6 +297,11 @@ class DriverAppCaptureStore(context: Context) :
 
     fun delete(id: Long) {
         writableDatabase.delete("observations", "id=?", arrayOf(id.toString()))
+    }
+
+    fun deleteForPlatform(platform: String): Int {
+        require(platform.isNotBlank())
+        return writableDatabase.delete("observations", "platform=?", arrayOf(platform))
     }
 
     private fun sha256(value: String): String =
@@ -296,69 +326,10 @@ class DriverAppCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopCapture()
-            return START_NOT_STICKY
-        }
-        if (intent?.action != ACTION_START) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        platform = intent.getStringExtra(EXTRA_PLATFORM)?.trim()?.take(60)?.takeIf { it.isNotBlank() } ?: "Uber"
-
-        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-        val resultData = if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent
-        }
-        if (resultData == null || resultCode == 0) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        createChannel()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-
-        try {
-            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projection = manager.getMediaProjection(resultCode, resultData)
-            val metrics = resources.displayMetrics
-            val width = metrics.widthPixels.coerceAtLeast(1)
-            val height = metrics.heightPixels.coerceAtLeast(1)
-            imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-            imageReader?.setOnImageAvailableListener(::readLatestFrame, handler)
-            projection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopCapture()
-                }
-            }, handler)
-            display = projection?.createVirtualDisplay(
-                "BusyBee-$platform-DriverScreen",
-                width,
-                height,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader?.surface,
-                null,
-                handler
-            )
-        } catch (_: SecurityException) {
-            stopCapture()
-        } catch (_: Exception) {
-            stopCapture()
-        }
+        // This legacy MediaProjection implementation mirrors the whole display.
+        // It cannot prove which app produced a frame, so it must not ingest content.
+        stopCapture()
+        stopSelf()
         return START_NOT_STICKY
     }
 

@@ -9,6 +9,10 @@
 
     <!-- Android 11+ package visibility for explicit driver-app handoff. -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.ubercab.driver" />
         <package android:name="ee.mtakso.driver" />
     </queries>

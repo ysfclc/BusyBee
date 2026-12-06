@@ -1,13 +1,14 @@
 package com.ysfclc.busybee.drivercommandcentre
 
 import android.app.Notification
+import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 /**
- * Exact package allowlist for ride apps. Notification capture is a fallback signal;
- * the primary app-data path is the driver's explicit native screen-capture bridge
- * or an approved provider API.
+ * Verified ride-app identities. Notifications from any other package pass through
+ * only when that exact package is enabled in ConnectedAppStore. Notification
+ * capture remains a limited signal, not proof of a provider API connection.
  */
 internal object RidePlatformPackages {
     fun platformFor(packageName: String): String? = when (packageName.lowercase()) {
@@ -55,10 +56,37 @@ internal object WhatsAppNotificationParser {
 
 class PlatformNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        val packageName = sbn.packageName ?: return
+        if (!ConnectedAppStore.isNotificationCaptureEnabled(applicationContext, packageName)) return
         when {
-            RidePlatformPackages.platformFor(sbn.packageName) != null -> captureRidePlatformNotice(sbn)
-            sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b" ->
+            RidePlatformPackages.platformFor(packageName) != null -> captureRidePlatformNotice(sbn)
+            packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b" ->
                 captureSelectedWhatsAppGroup(sbn)
+            else -> captureSelectedAppNotification(sbn)
+        }
+    }
+
+    private fun captureSelectedAppNotification(sbn: StatusBarNotification) {
+        val packageName = sbn.packageName ?: return
+        val extras = sbn.notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+        val body = listOf(
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+        ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n")
+        if (title.isBlank() && body.isBlank()) return
+
+        val appLabel = when(packageName) {
+            "com.waze" -> "Waze"
+            "com.google.android.apps.maps" -> "Google Maps"
+            else -> ConnectedAppCatalog.labelFor(applicationContext, packageName)
+        }
+        val captured = DriverCommandStore(applicationContext).captureNotice(appLabel, title, body, sbn.postTime)
+        if (captured) {
+            applicationContext.sendBroadcast(
+                Intent(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED).setPackage(applicationContext.packageName)
+            )
         }
     }
 

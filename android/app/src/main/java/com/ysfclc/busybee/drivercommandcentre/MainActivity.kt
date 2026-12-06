@@ -1,8 +1,12 @@
 package com.ysfclc.busybee.drivercommandcentre
 
+import android.animation.ValueAnimator
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.ClipboardManager
@@ -28,16 +32,21 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
-import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.view.animation.LinearInterpolator
 import android.view.View
 import android.util.Log
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -45,6 +54,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -75,6 +87,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mirror:DriverMirrorStore
     private lateinit var locationManager:LocationManager
     private lateinit var mapView:MapView
+    private var mapViewCreated=false
     private lateinit var content:FrameLayout
     private lateinit var screenHost:TabScreenHost
     private lateinit var appHeader:View
@@ -86,7 +99,7 @@ class MainActivity : AppCompatActivity() {
     private val mapStyleState=MapStyleState()
     private var lastLocation:Location?=null
     private var tilted=true
-    private var selectedTab="MAP"
+    private var selectedTab="DRIVE"
     private var daylightPhase=DaylightPhase.NIGHT
     private var palette=BusyBeePalettes.forPhase(daylightPhase)
     private var activeMapStyleUri=""
@@ -94,6 +107,12 @@ class MainActivity : AppCompatActivity() {
     private val themedActions=java.util.WeakHashMap<TextView,Boolean>()
     private var mapTopChrome:LinearLayout?=null
     private var mapBottomChrome:LinearLayout?=null
+    private var mapWorkspaceExtra:View?=null
+    private var mapSourceStatus:TextView?=null
+    private var mapFloatingControls:View?=null
+    private var mapReportAction:View?=null
+    private var mapWorkspaceExpanded=false
+    private var workspaceTouchStartY=0f
     private var mapDestinationField:EditText?=null
     private var rootContainer:LinearLayout?=null
     private val appearanceHandler=Handler(Looper.getMainLooper())
@@ -120,8 +139,15 @@ class MainActivity : AppCompatActivity() {
     private var lastPlaceFetchAt=0L
     private var placeFetchInProgress=false
     private var lastRenderedPlaceZoom=-1.0
-    private var vehicleIcon:Icon?=null
+    private val vehicleIconCache=linkedMapOf<String,Icon>()
+    private var lastVehicleIconKey:String?=null
+    private var vehicleCategory="Compact / sedan"
+    private var smoothedVehicleBearing:Double?=null
     private var smoothedNavigationBearing:Double?=null
+    private var vehiclePositionAnimator:ValueAnimator?=null
+    private var lastNavigationCameraAt=0L
+    private var lastNavigationProgressMeters=0.0
+    private var searchResultMarker:Marker?=null
     private val reportMarkers=mutableListOf<Marker>()
     private val routeMarkers=mutableListOf<Marker>()
     private var routePolyline:Polyline?=null
@@ -132,8 +158,6 @@ class MainActivity : AppCompatActivity() {
     private var routeDestinationInput:EditText?=null
     private var activeRoute:RoutePlan?=null
     private var driverMarker:Marker?=null
-    private var searchResultMarker:Marker?=null
-    private var lastNavigationProgressMeters=0.0
     private var followLocation=false
     private var centeredOnFirstFix=false
     private var navigating=false
@@ -149,11 +173,28 @@ class MainActivity : AppCompatActivity() {
     private var vehicleProfileSummary:TextView?=null
     private var mapStatus:TextView?=null
     private var mapSummary:TextView?=null
+    private var mapSearchPanel:LinearLayout?=null
+    private var mapSearchResults:LinearLayout?=null
+    private var mapSearchTitle:TextView?=null
+    private var mapAlertSummary:TextView?=null
+    private var latestNavigationAlert:NavigationAlertSignal?=null
+    private var lastMapAlertRefreshAt=0L
     private var weatherSummary="Weather feed not checked"
     private var weatherText:TextView?=null
     private var pendingCapturePlatform = "Uber"
-    private val selectedLayers= mutableSetOf("Roadworks","Hazards","Driver reports")
+    private val selectedLayers= mutableSetOf(
+        "Roadworks","Hazards","Driver reports","Fuel","Parking","EV charging","Food & drink"
+    )
+    private val quickLayerChips=mutableMapOf<String,TextView>()
     private val navButtons=mutableMapOf<String,TextView>()
+    private var sourceSignalReceiverRegistered=false
+    private val sourceSignalReceiver=object:BroadcastReceiver() {
+        override fun onReceive(context:Context?,intent:Intent?) {
+            if(intent?.action==ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED) {
+                refreshMapNavigationAlert(force=true)
+            }
+        }
+    }
     private val locationListener=object:LocationListener {
         override fun onLocationChanged(location:Location) {
             lastLocation=location
@@ -188,9 +229,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+        runCatching { stopService(Intent(this,DriverAppCaptureService::class.java)) }
         CrashDiagnostics.install(this)
         CrashDiagnostics.record(this, "activity:onCreate")
         commands=DriverCommandStore(this);mirror=DriverMirrorStore(this)
+        vehicleCategory=commands.vehicleProfile().category
         locationManager=getSystemService(LOCATION_SERVICE) as LocationManager
         textToSpeech=TextToSpeech(this) { status ->
             uiCallbacks.post {
@@ -205,9 +249,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         updateTimeBasedAppearance(force=true)
+        restoreMapLayerPreferences()
         MapLibre.getInstance(this)
         applySystemBars()
-        mapView=MapView(this);mapView.onCreate(savedInstanceState)
+        mapView=MapView(this);mapView.onCreate(savedInstanceState);mapViewCreated=true
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(BG)}
         appHeader=buildHeader()
         rootContainer=root
@@ -221,18 +266,20 @@ class MainActivity : AppCompatActivity() {
         screenHost=TabScreenHost(content,buildMapScreen())
         showTab("MAP")
         intent.getStringExtra(DriverAlertManager.EXTRA_OPEN_TAB)?.let { requested ->
-            if(requested in setOf("OFFERS","EARNINGS","DRIVER HUB","SOURCES")) showTab(requested)
+            if(requested in setOf("MAP","OFFERS","EARNINGS","DRIVER HUB","SOURCES","DRIVE","WORK","MONEY","YOU","SETTINGS")) showTab(requested)
         }
         mapView.getMapAsync { instance ->
             uiCallbacks.post {
                 CrashDiagnostics.record(this,"map:ready")
                 map=instance
+                configureMapLibreOrnaments(instance)
                 instance.addOnCameraMoveStartedListener { reason ->
                     if(reason==MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                         followLocation=false
                     }
                 }
                 instance.addOnCameraIdleListener {
+                    updateVehicleMarkerOrientation()
                     instance.cameraPosition.target?.let { center ->
                         maybeRefreshMapPlaces(center)
                         renderMapPlaces()
@@ -252,6 +299,68 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
+        }
+    }
+
+    /**
+     * Keep a usable surface if startup fails before the map shell is ready.
+     * The diagnostic report omits exception messages and sensitive screen text.
+     */
+    private fun renderStartupRecovery() {
+        runCatching {
+            val root=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER
+                setPadding(dp(24),dp(28),dp(24),dp(28))
+                setBackgroundColor(Color.rgb(13,20,29))
+            }
+            root.addView(TextView(this).apply {
+                text="BUSYBEE"
+                textSize=25f
+                setTextColor(Color.WHITE)
+                gravity=Gravity.CENTER
+            })
+            root.addView(TextView(this).apply {
+                text="BusyBee could not finish starting"
+                textSize=18f
+                setTextColor(Color.WHITE)
+                gravity=Gravity.CENTER
+                setPadding(0,dp(18),0,dp(10))
+            })
+            root.addView(TextView(this).apply {
+                text="Your stored data has not been intentionally changed. Copy the diagnostic report and share it for troubleshooting."
+                textSize=14f
+                setTextColor(Color.LTGRAY)
+                gravity=Gravity.CENTER
+                setPadding(0,0,0,dp(22))
+            })
+            root.addView(TextView(this).apply {
+                text="COPY STARTUP DIAGNOSTICS"
+                textSize=14f
+                gravity=Gravity.CENTER
+                setTextColor(Color.BLACK)
+                setPadding(dp(18),dp(14),dp(18),dp(14))
+                background=rounded(Color.rgb(111,226,190),12)
+                setOnClickListener {
+                    runCatching {
+                        val clipboard=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText(
+                            "BusyBee startup diagnostics",
+                            CrashDiagnostics.snapshot(this@MainActivity)
+                        ))
+                        Toast.makeText(this@MainActivity,"Diagnostics copied.",Toast.LENGTH_LONG).show()
+                    }.onFailure {
+                        Toast.makeText(this@MainActivity,"Could not copy diagnostics.",Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+            setContentView(root)
+        }.onFailure {
+            Log.e("BusyBeeStartup","Could not render startup recovery surface",it)
         }
     }
 
@@ -298,9 +407,26 @@ class MainActivity : AppCompatActivity() {
         if(::nav.isInitialized) nav.setBackgroundColor(PANEL)
         refreshActionPalettes()
         if(::screenHost.isInitialized) {
-            if(selectedTab=="MAP") updateMapChromePalette() else showTab(selectedTab)
+            if(selectedTab=="DRIVE") updateMapChromePalette() else showTab(selectedTab)
         }
-        if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+        map?.let(::configureMapLibreOrnaments)
+        if(map!=null) {
+            if(activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+            else renderMapPlaces(force=true)
+        }
+    }
+
+    private fun configureMapLibreOrnaments(instance:MapLibreMap) {
+        // Keep MapLibre/OpenFreeMap attribution and logo above the floating route dock.
+        // The dock can grow when navigation instructions/actions are visible, so track its height.
+        val dockHeight=mapBottomChrome?.height?.takeIf { it>0 } ?: dp(82)
+        val bottomMargin=dockHeight+dp(10)
+        instance.uiSettings.apply {
+            setAttributionEnabled(true)
+            setAttributionMargins(dp(10),dp(10),dp(10),bottomMargin)
+            setLogoMargins(dp(10),dp(10),dp(10),bottomMargin)
+            setAttributionTintColor(if(daylightPhase==DaylightPhase.DAY) Color.DKGRAY else Color.WHITE)
+        }
     }
 
     private fun applySystemBars() {
@@ -328,19 +454,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateMapChromePalette() {
-        mapTopChrome?.background=rounded(palette.overlay,18)
-        mapBottomChrome?.background=rounded(palette.overlay,18)
-        mapDestinationField?.apply {
-            setTextColor(WHITE)
-            setHintTextColor(MUTED)
-            background=rounded(palette.field,11)
+        mapTopChrome?.background=rounded(palette.overlay,26)
+        mapBottomChrome?.background=rounded(palette.overlay,27)
+        mapSearchPanel?.background=rounded(palette.overlay,24)
+        mapFloatingControls?.background=rounded(palette.overlay,22)
+        mapReportAction?.background=rounded(palette.overlay,18)
+        mapAlertSummary?.apply {
+            setTextColor(palette.warning)
+            background=rounded(palette.secondary,14)
         }
-        mapStatus?.setTextColor(MINT)
-        weatherText?.setTextColor(MUTED)
-        mapSummary?.setTextColor(MUTED)
-        routeSummary?.setTextColor(MUTED)
-        navigationStatus?.setTextColor(AMBER)
-        navigationInstruction?.setTextColor(WHITE)
+        mapSearchTitle?.setTextColor(palette.accent)
+        mapSourceStatus?.setTextColor(palette.mutedText)
+        refreshMapQuickLayerChips()
+        mapDestinationField?.apply {
+            setTextColor(palette.primaryText)
+            setHintTextColor(palette.mutedText)
+            background=rounded(palette.field,17)
+        }
+        mapStatus?.setTextColor(palette.accent)
+        weatherText?.setTextColor(palette.mutedText)
+        mapSummary?.setTextColor(palette.mutedText)
+        routeSummary?.setTextColor(palette.primaryText)
+        navigationStatus?.setTextColor(palette.warning)
+        navigationInstruction?.setTextColor(palette.primaryText)
     }
 
     private fun clearMapAnnotations() {
@@ -407,13 +543,13 @@ class MainActivity : AppCompatActivity() {
     private fun buildHeader():View {
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(12),dp(17),dp(10));setBackgroundColor(BG)}
         val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-        row.addView(label("BUSYBEE",21f,WHITE,true).apply{letterSpacing=.12f})
+        row.addView(label("BusyBee",23f,WHITE,true).apply{letterSpacing=0f})
         row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
-        row.addView(label("DRIVER COMMAND CENTRE",9f,MINT,true))
-        val diagnostics=label("DIAG",8f,AMBER,true).apply {
+        val diagnostics=label("⋯",22f,AMBER,true).apply {
+            contentDescription="Copy diagnostics"
             gravity=Gravity.CENTER
-            setPadding(dp(8),dp(6),dp(8),dp(6))
-            background=rounded(CARD,8)
+            setPadding(dp(8),dp(2),dp(8),dp(2))
+            background=rounded(CARD,12)
             setOnClickListener {
                 safeUiAction("copy diagnostics") {
                     CrashDiagnostics.record(this@MainActivity,"diagnostics:copy")
@@ -423,216 +559,692 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        row.addView(action("SETTINGS",false){showTab("SETTINGS")},LinearLayout.LayoutParams(dp(82),dp(34)).apply{marginStart=dp(8)})
         row.addView(diagnostics,LinearLayout.LayoutParams(-2,dp(30)).apply{marginStart=dp(8)})
         box.addView(row)
-        box.addView(label("ROAD INTELLIGENCE  ·  OFFER DESK  ·  DRIVER LIFE",9f,MUTED,true).apply{setPadding(0,dp(3),0,0);letterSpacing=.06f})
         return box
     }
 
     private fun buildNavigation() {
         nav.removeAllViews()
-        listOf("MAP","OFFERS","EARNINGS","DRIVER HUB","SOURCES").forEach { tab ->
-            val b=label(tab,8.5f,MUTED,true).apply{
+        listOf("DRIVE","WORK","MONEY","YOU").forEach { tab ->
+            val title=tab.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }
+            val artworkName=when(tab) {
+                "DRIVE" -> "MAP"
+                "WORK" -> "OFFERS"
+                "MONEY" -> "EARNINGS"
+                else -> "DRIVER HUB"
+            }
+            val icon=BitmapDrawable(resources,MapIconArtwork.tab(this,artworkName)).apply {
+                setBounds(0,0,dp(22),dp(22))
+                setTint(MUTED)
+            }
+            val b=label(title,12f,MUTED,true).apply{
                 gravity=Gravity.CENTER
-                setPadding(dp(2),dp(6),dp(2),dp(6))
-                val icon=BitmapDrawable(resources,MapIconArtwork.tab(this@MainActivity,tab))
-                icon.setBounds(0,0,dp(20),dp(20))
+                minHeight=dp(56)
+                contentDescription=title
+                setPadding(dp(5),dp(5),dp(5),dp(5))
                 setCompoundDrawables(null,icon,null,null)
                 compoundDrawablePadding=dp(3)
-                setOnClickListener{safeUiAction("open $tab"){showTab(tab)}}
+                setOnClickListener{safeUiAction("open $title"){showTab(tab)}}
             }
-            navButtons[tab]=b;nav.addView(b,LinearLayout.LayoutParams(0,-1,1f))
+            navButtons[tab]=b
+            nav.addView(b,LinearLayout.LayoutParams(0,dp(56),1f))
         }
     }
     private fun showTab(tab:String) {
-        CrashDiagnostics.record(this,"tab:$tab")
-        val mapSelected = tab=="MAP"
-        appHeader.visibility = if(mapSelected) View.GONE else View.VISIBLE
-        nav.visibility = if(mapSelected) View.GONE else View.VISIBLE
-        selectedTab=tab
+        val destination=when(tab) {
+            "MAP" -> "DRIVE"
+            "OFFERS" -> "WORK"
+            "EARNINGS" -> "MONEY"
+            "DRIVER HUB" -> "YOU"
+            else -> tab
+        }
+        CrashDiagnostics.record(this,"tab:$destination")
+        val mapSelected=destination=="DRIVE"
+        appHeader.visibility=if(mapSelected) View.GONE else View.VISIBLE
+        nav.visibility=View.VISIBLE
+        selectedTab=destination
         nav.setBackgroundColor(PANEL)
-        navButtons.forEach{(key,b)->val tint=if(key==tab)MINT else MUTED;b.setTextColor(tint);b.compoundDrawables[1]?.setTint(tint);b.background=rounded(if(key==tab)palette.selected else Color.TRANSPARENT,11)}
+        navButtons.forEach { (key,b) ->
+            val selected=key==destination
+            val tint=if(selected)WHITE else MUTED
+            b.setTextColor(tint)
+            b.compoundDrawables[1]?.setTint(tint)
+            b.background=rounded(if(selected)palette.selected else Color.TRANSPARENT,14)
+        }
         if(mapSelected) {
+            updateMapSourceStatus()
             screenHost.showMap()
             return
         }
-        val view=when(tab) {
-            "OFFERS"->buildOffersScreen()
-            "EARNINGS"->buildEarningsScreen()
-            "DRIVER HUB"->buildDriverHubScreen()
-            else->buildSourcesScreen()
+        val view=when(destination) {
+            "WORK" -> buildWorkScreen()
+            "MONEY" -> buildEarningsScreen()
+            "YOU" -> buildDriverHubScreen()
+            "SETTINGS" -> buildSettingsScreen()
+            "SOURCES" -> buildSourcesScreen()
+            else -> buildDriverHubScreen()
         }
         screenHost.show(view)
     }
 
+    private fun buildWorkScreen():View {
+        val captureStore=DriverAppCaptureStore(this)
+        val offersResult=runCatching { commands.offers() }
+        val observationsResult=runCatching { captureStore.recent(50) }
+        val noticesResult=runCatching { commands.notices(20) }
+        val historyResult=runCatching { mirror.recent(100) }
+        val failures=listOf(
+            "offers" to offersResult.exceptionOrNull(),
+            "captured observations" to observationsResult.exceptionOrNull(),
+            "notifications" to noticesResult.exceptionOrNull(),
+            "saved records" to historyResult.exceptionOrNull()
+        ).filter { it.second != null }.map { it.first }
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                BusyBeeTheme {
+                    WorkScreen(
+                        offers=offersResult.getOrDefault(emptyList()),
+                        observations=observationsResult.getOrDefault(emptyList()),
+                        notices=noticesResult.getOrDefault(emptyList()),
+                        history=historyResult.getOrDefault(emptyList()),
+                        loadError=failures.takeIf { it.isNotEmpty() }?.joinToString(),
+                        onRetry={ safeUiAction("reload Work data") { showTab("WORK") } },
+                        onOpenOffer={ platform -> safeUiAction("open driver app") { openPlatform(platform) } },
+                        onSkipOffer={ id -> safeUiAction("skip offer") { commands.updateOfferStatus(id,"skipped");showTab("WORK") } },
+                        onReviewObservation={ observation -> safeUiAction("review captured evidence") { reviewNativeObservation(observation) } },
+                        onDiscardObservation={ id -> safeUiAction("delete captured evidence") { captureStore.delete(id);showTab("WORK") } }
+                    )
+                }
+            }
+        }
+    }
+
     private fun showMainMenu() {
-        val tabs=arrayOf("OFFERS","EARNINGS","DRIVER HUB","SOURCES")
+        val tabs=arrayOf("Drive","Work","Money","You","Settings","Sources")
         AlertDialog.Builder(this)
             .setTitle("BusyBee")
-            .setItems(tabs) { _, index -> showTab(tabs[index]) }
+            .setItems(tabs) { _, index -> showTab(tabs[index].uppercase(Locale.ROOT)) }
             .show()
     }
 
-    private fun showMapLayersDialog() {
-        val names=arrayOf("Roadworks","Hazards","Driver reports")
-        val checked=BooleanArray(names.size) { selectedLayers.contains(names[it]) }
-        AlertDialog.Builder(this)
-            .setTitle("Map layers")
-            .setMultiChoiceItems(names,checked) { _, which, enabled ->
-                if(enabled) selectedLayers.add(names[which]) else selectedLayers.remove(names[which])
-                renderRoadEvents()
+    private fun restoreMapLayerPreferences() {
+        val preferences=getSharedPreferences("busybee_map_preferences",MODE_PRIVATE)
+        val saved=preferences.getStringSet("visible_layers",null)
+        val migrated=preferences.getBoolean("food_layer_default_migration_v1",false)
+        val restored=MapLayerPreferencePolicy.restore(saved,migrated,selectedLayers.toSet())
+        selectedLayers.clear()
+        selectedLayers.addAll(restored)
+        if(!migrated) {
+            preferences.edit()
+                .putBoolean("food_layer_default_migration_v1",true)
+                .putStringSet("visible_layers",HashSet(restored))
+                .apply()
+        }
+    }
+
+    private fun persistMapLayerPreferences() {
+        getSharedPreferences("busybee_map_preferences",MODE_PRIVATE)
+            .edit()
+            .putStringSet("visible_layers",HashSet(selectedLayers))
+            .apply()
+    }
+
+    private fun buildSettingsScreen():View {
+        val root=columnScroll()
+        root.addView(section("SETTINGS","One place for app preferences, driver-app handoff and source permissions."))
+
+        root.addView(section("DRIVER APPS","Open the official apps. BusyBee does not accept or decline rides for you."))
+        val apps=card()
+        listOf("Uber" to "com.ubercab.driver","Bolt" to "ee.mtakso.driver").forEach { (platform,packageName) ->
+            val installed=packageManager.getLaunchIntentForPackage(packageName)!=null
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(0,dp(6),0,dp(6))
             }
-            .setPositiveButton("Done",null)
-            .show()
+            val info=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            info.addView(label("$platform Driver",12f,WHITE,true))
+            info.addView(label(if(installed)"Installed · launch available" else "Not detected on this device",9f,if(installed)MINT else AMBER,false).apply { setPadding(0,dp(3),0,0) })
+            row.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action("OPEN",true){openPlatform(platform)},LinearLayout.LayoutParams(dp(88),dp(42)))
+            apps.addView(row)
+            apps.addView(divider())
+        }
+        apps.addView(label(
+            "App handoff only: Android opens Uber Driver or Bolt Driver. BusyBee's live listener is read-only and limited to those packages. It cannot tap, type, accept, decline or change anything inside them.",
+            10f,MUTED,false
+        ).apply { setPadding(0,dp(8),0,0) })
+        root.addView(apps)
+
+        root.addView(section("SOURCE ACCESS & CAPTURE","Review what BusyBee can read and revoke access in Android at any time."))
+        root.addView(buildCaptureSettingsCard())
+        root.addView(action("OPEN DATA SOURCE CATALOGUE",false){showTab("SOURCES")}.apply { setPadding(0,dp(8),0,dp(8)) })
+
+        root.addView(section("BUSYBEE ALERTS","Local alerts are separate from Android ride-app notification access."))
+        val alertCard=card()
+        val alertsAllowed=DriverAlertManager.notificationsAllowed(this)
+        val alertsEnabled=DriverAlertManager.alertsEnabled(this)
+        alertCard.addView(label(
+            when {
+                !alertsAllowed -> "Android notification permission required"
+                alertsEnabled -> "BusyBee driver alerts are on"
+                else -> "BusyBee driver alerts are muted"
+            },11f,if(alertsAllowed&&alertsEnabled)MINT else AMBER,true
+        ))
+        alertCard.addView(action(
+            when {
+                !alertsAllowed -> "GRANT NOTIFICATION PERMISSION"
+                alertsEnabled -> "MUTE BUSYBEE ALERTS"
+                else -> "ENABLE BUSYBEE ALERTS"
+            },true
+        ) {
+            if(!alertsAllowed) requestBusyBeeAlerts()
+            else {
+                DriverAlertManager.setAlertsEnabled(this,!alertsEnabled)
+                showTab("SETTINGS")
+            }
+        })
+        root.addView(alertCard)
+
+        root.addView(section("MAP PREFERENCES","Choose which nearby places and road observations appear on Drive."))
+        val mapCard=card()
+        mapCard.addView(label("VISIBLE LAYERS",10f,MINT,true))
+        mapCard.addView(label(selectedLayers.sorted().joinToString(" · ").ifBlank { "No map layers selected" },10f,MUTED,false).apply { setPadding(0,dp(5),0,dp(8)) })
+        mapCard.addView(action("MANAGE MAP LAYERS",true){showMapLayersDialog()})
+        root.addView(mapCard)
+
+        root.addView(section("VEHICLE & OFFER ECONOMICS","The same saved vehicle cost assumption is used by offer ranking."))
+        root.addView(buildVehicleCard())
+        root.addView(action("EDIT OFFER DECISION RULES",false){showOfferRulesDialog()}.apply { setPadding(0,dp(8),0,dp(8)) })
+
+        root.addView(section("PRIVACY & DATA","BusyBee keeps its local records on this device. Source access is controlled by Android permissions."))
+        root.addView(card().apply {
+            addView(label("Read-only driver-app listener",10f,WHITE,true))
+            addView(label("Accessibility permission is optional. It observes visible text events only in the selected driver apps. Turn it off in Android Accessibility Settings to stop this source.",9f,MUTED,false).apply { setPadding(0,dp(4),0,dp(7)) })
+            addView(action("OPEN ANDROID ACCESSIBILITY SETTINGS",false){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
+            addView(action("OPEN ANDROID APP SETTINGS",false){
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))
+            }.apply { setPadding(0,dp(6),0,0) })
+        })
+        return root
+    }
+
+    private fun showOfferRulesDialog() {
+        val panel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(18),0,dp(18),0)
+        }
+        val cost=field("Vehicle cost per km (PLN)",commands.setting("cost_per_km","0.85"))
+        val minHour=field("Minimum net per hour (PLN)",commands.setting("min_per_hour","35"))
+        val maxPickup=field("Maximum pickup distance (km)",commands.setting("max_pickup","8"))
+        val minRating=field("Minimum passenger rating (0 = ignore)",commands.setting("min_rating","0"))
+        listOf(cost,minHour,maxPickup,minRating).forEach { panel.addView(it) }
+        AlertDialog.Builder(this).setTitle("Offer decision rules")
+            .setView(panel)
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Save rules") { _,_ ->
+                val fields=listOf(cost,minHour,maxPickup,minRating)
+                val defaults=listOf(0.85,35.0,8.0,0.0)
+                val values=fields.mapIndexed { index, edit ->
+                    val raw=edit.text.toString().replace(',','.').trim()
+                    if(raw.isBlank()) defaults[index] else raw.toDoubleOrNull()
+                }
+                if(values.any { it==null || it<0.0 }) {
+                    Toast.makeText(this,"Enter valid non-negative numbers for all four rules.",Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                commands.setSetting("cost_per_km",values[0].toString())
+                commands.setSetting("min_per_hour",values[1].toString())
+                commands.setSetting("max_pickup",values[2].toString())
+                commands.setSetting("min_rating",values[3].toString())
+                showTab("SETTINGS")
+            }.show()
+    }
+
+    private fun showMapLayersDialog() {
+        if(selectedTab!="DRIVE") showTab("MAP")
+        val panel=mapSearchPanel ?: return
+        val results=mapSearchResults ?: return
+        panel.visibility=View.VISIBLE
+        mapSearchTitle?.text="MAP LAYERS"
+        results.removeAllViews()
+        val layers=listOf(
+            "Fuel" to "Fuel stations and services",
+            "Parking" to "Car parks and parking areas",
+            "EV charging" to "Charging locations",
+            "Food & drink" to "Restaurants, cafes and shops",
+            "Healthcare" to "Pharmacies and healthcare",
+            "Toilets" to "Public toilets",
+            "Roadworks" to "Mapped construction and roadworks",
+            "Hazards" to "Mapped road hazards",
+            "Driver reports" to "Reports submitted by drivers"
+        )
+        layers.forEach { (name,description) ->
+            val enabled=selectedLayers.contains(name)
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(2),dp(8),dp(2),dp(8))
+            }
+            val details=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            details.addView(label(name,11f,palette.primaryText,true))
+            details.addView(label(description,8f,palette.mutedText,false).apply { setPadding(0,dp(2),0,0) })
+            row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action(if(enabled)"On" else "Off",enabled) {
+                if(selectedLayers.contains(name)) selectedLayers.remove(name) else selectedLayers.add(name)
+                persistMapLayerPreferences()
+                refreshMapQuickLayerChips()
+                renderRoadEvents()
+                renderMapPlaces(force=true)
+                updateMapSummary()
+                showMapLayersDialog()
+            },LinearLayout.LayoutParams(dp(66),dp(36)))
+            results.addView(row)
+            results.addView(divider())
+        }
+        results.addView(label("Map data remains limited to the sources described in Sources. A visible layer is not a promise of live traffic coverage.",8f,palette.mutedText,false)
+            .apply { setPadding(0,dp(8),0,dp(5)) })
+    }
+
+    private fun styleMapQuickLayerChip(chip:TextView,layer:String,title:String) {
+        val selected=selectedLayers.contains(layer)
+        chip.setTextColor(if(selected)palette.primaryText else palette.mutedText)
+        chip.background=GradientDrawable().apply {
+            setColor(if(selected)palette.selected else palette.overlay)
+            cornerRadius=dp(22).toFloat()
+            setStroke(dp(1),if(selected)palette.accent else palette.stroke)
+        }
+        chip.contentDescription=title + " map layer, " + (if(selected)"on" else "off")
+    }
+
+    private fun refreshMapQuickLayerChips() {
+        quickLayerChips.forEach { (layer,chip) ->
+            styleMapQuickLayerChip(chip,layer,chip.text.toString())
+        }
+    }
+
+    private fun mapQuickLayerChip(layer:String,title:String):TextView {
+        val chip=label(title,10f,if(selectedLayers.contains(layer))WHITE else MUTED,true).apply {
+            gravity=Gravity.CENTER
+            minHeight=dp(44)
+            setPadding(dp(14),0,dp(14),0)
+        }
+        quickLayerChips[layer]=chip
+        styleMapQuickLayerChip(chip,layer,title)
+        chip.setOnClickListener {
+            if(selectedLayers.contains(layer)) selectedLayers.remove(layer) else selectedLayers.add(layer)
+            persistMapLayerPreferences()
+            styleMapQuickLayerChip(chip,layer,title)
+            renderMapPlaces(force=true)
+            renderRoadEvents()
+            updateMapSummary()
+        }
+        return chip
+    }
+
+    private fun setMapWorkspaceExpanded(expanded:Boolean) {
+        mapWorkspaceExpanded=expanded
+        mapWorkspaceExtra?.visibility=if(expanded)View.VISIBLE else View.GONE
+        mapBottomChrome?.let { sheet ->
+            sheet.layoutParams=sheet.layoutParams.apply {
+                height=dp(if(expanded)330 else if(navigating)256 else 184)
+            }
+            sheet.requestLayout()
+        }
+        mapReportAction?.let { report ->
+            (report.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.bottomMargin=dp(if(expanded)355 else if(navigating)280 else 214)
+                report.layoutParams=params
+            }
+        }
+        mapFloatingControls?.let { controls ->
+            (controls.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.bottomMargin=dp(if(expanded)120 else 72)
+                controls.layoutParams=params
+            }
+        }
+    }
+
+    private fun updateMapSourceStatus() {
+        val notificationAccess = notificationAccessEnabled()
+        fun notificationState(label: String, packageName: String): String {
+            val enabled = ConnectedAppStore.isNotificationCaptureEnabled(this, packageName)
+            return when {
+                !enabled -> "$label alerts off"
+                !notificationAccess -> "$label selected · Android notification access needed"
+                else -> "$label alerts on"
+            }
+        }
+        val accessibilityEnabled = isDriverAppLiveListenerEnabled()
+        fun uiState(label: String, packageName: String): String {
+            val enabled = ConnectedAppStore.isAccessibilityCaptureEnabled(this, packageName)
+            return when {
+                !enabled -> "$label UI off"
+                !accessibilityEnabled -> "$label UI selected · Android Accessibility permission needed"
+                else -> "$label UI on"
+            }
+        }
+        val states = listOf(
+            notificationState("Waze", "com.waze"),
+            notificationState("Google Maps", "com.google.android.apps.maps"),
+            uiState("Uber", "com.ubercab.driver"),
+            uiState("Bolt", "ee.mtakso.driver"),
+            "Navigation Connect API not configured"
+        )
+        mapSourceStatus?.text = states.joinToString(" · ")
     }
 
     private fun buildMapScreen():View {
         val frame=FrameLayout(this)
         frame.addView(mapView,FrameLayout.LayoutParams(-1,-1))
 
-        // Full-bleed map: no persistent app header or tab bar. Controls float
-        // above the map and the route dock stays compact until a route exists.
+        // Map-first workspace: one search surface, one contextual filter rail,
+        // one compact control stack and a single expandable driver sheet.
         val top=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(9),dp(9),dp(9),dp(8))
+            background=rounded(palette.overlay,26)
+            elevation=dp(10).toFloat()
+        }
+        val searchRow=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
             gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(9),dp(7),dp(8),dp(7))
-            background=rounded(palette.overlay,18)
         }
-        top.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Open menu",false){showMainMenu()},LinearLayout.LayoutParams(dp(40),dp(38)))
-        val brand=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(9),0,0,0) }
-        brand.addView(label("BUSYBEE",12f,WHITE,true))
-        mapStatus=label("● CONNECTING",8f,MINT,true).apply { setPadding(0,dp(2),0,0) }
-        brand.addView(mapStatus)
-        weatherText=label(weatherSummary,8f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
-        brand.addView(weatherText)
-        mapSummary=label("OSM places · buildings · entrances",8f,MUTED,false).apply { setPadding(0,dp(2),0,0); maxLines=1 }
-        brand.addView(mapSummary)
-        top.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        top.addView(action("LAYERS",false){showMapLayersDialog()},LinearLayout.LayoutParams(dp(62),dp(36)))
-        top.addView(action(if(tilted)"3D" else "2D",false){
-            if(!mapStyleState.isReady) mapStatus?.text="● LOADING"
-            else {
-                tilted=!tilted
-                val p=map?.cameraPosition
-                if(p!=null)map?.animateCamera(CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder().target(p.target?:KRAKOW).zoom(p.zoom).bearing(p.bearing).tilt(if(tilted)55.0 else 0.0).build()
-                ),350)
-                threeDButton?.text=if(tilted)"3D" else "2D"
-            }
-        },LinearLayout.LayoutParams(dp(44),dp(36)).apply { marginStart=dp(5) })
-        threeDButton=top.getChildAt(3) as TextView
-        mapTopChrome=top
-        frame.addView(top,FrameLayout.LayoutParams(-1,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(dp(10),dp(10),dp(10),0)
-        })
-
-        val side=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
-        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"Recenter map",true){
-            followLocation=true
-            val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
-            if(fix!=null) updateDriverLocation(fix) else requestLocation()
-        },LinearLayout.LayoutParams(dp(44),dp(44)))
-        side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road hazard",false){reportRoadHazard()},LinearLayout.LayoutParams(dp(44),dp(44)).apply { topMargin=dp(7) })
-        frame.addView(side,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            setMargins(0,0,dp(10),dp(18))
-        })
-
-        val bottom=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(dp(9),dp(8),dp(9),dp(8))
-            background=rounded(palette.overlay,18)
-        }
+        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.MENU),"Open menu",false){showMainMenu()},
+            LinearLayout.LayoutParams(dp(42),dp(48)))
         routeDestinationInput=EditText(this).apply {
-            hint="Search places or enter a destination"
-            setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_SEARCH
-            textSize=13f;setTextColor(WHITE);setHintTextColor(MUTED)
-            setPadding(dp(12),dp(7),dp(9),dp(7));background=rounded(palette.field,11)
-            layoutParams=LinearLayout.LayoutParams(0,dp(42),1f)
-            setOnEditorActionListener { _, actionId, _ ->
-                if(actionId==EditorInfo.IME_ACTION_SEARCH || actionId==EditorInfo.IME_ACTION_DONE) {
-                    searchMapPlaces(text.toString())
+            hint="Search a place or destination"
+            setSingleLine(true)
+            textSize=14f
+            setTextColor(WHITE)
+            setHintTextColor(MUTED)
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(13),0,dp(10),0)
+            background=rounded(palette.field,17)
+            layoutParams=LinearLayout.LayoutParams(0,dp(48),1f).apply { marginStart=dp(7) }
+            setOnEditorActionListener { _,actionId,_ ->
+                if(actionId==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+                    actionId==android.view.inputmethod.EditorInfo.IME_ACTION_GO) {
+                    planRoute(text?.toString().orEmpty())
                     true
                 } else false
             }
         }
         mapDestinationField=routeDestinationInput
-        val searchRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         searchRow.addView(routeDestinationInput)
-        searchRow.addView(action("SEARCH",true){searchMapPlaces(routeDestinationInput?.text?.toString().orEmpty())},
-            LinearLayout.LayoutParams(dp(76),dp(42)).apply { marginStart=dp(6) })
-        bottom.addView(searchRow)
-        routeSummary=label("Ready · route estimates exclude live traffic",9f,MUTED,false).apply {
-            setPadding(dp(2),dp(6),0,0); maxLines=1; visibility=View.GONE
+        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.SEARCH),"Search places",true){
+            planRoute(routeDestinationInput?.text?.toString().orEmpty())
+        },LinearLayout.LayoutParams(dp(42),dp(48)).apply { marginStart=dp(4) })
+        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.LAYERS),"Map layers",false){showMapLayersDialog()},
+            LinearLayout.LayoutParams(dp(44),dp(48)).apply { marginStart=dp(6) })
+        top.addView(searchRow)
+
+        val statusRow=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(5),dp(8),dp(5),0)
         }
-        bottom.addView(routeSummary)
-        navigationStatus=label("GPS · NAVIGATION OFF",8f,AMBER,true).apply {
-            setPadding(dp(2),dp(5),0,0); maxLines=1; visibility=View.GONE
+        mapStatus=label("● CONNECTING",9f,MINT,true)
+        statusRow.addView(mapStatus)
+        mapSummary=label("Nearby places",9f,MUTED,false).apply {
+            gravity=Gravity.END
+            maxLines=1
+        }
+        statusRow.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
+        statusRow.addView(mapSummary)
+        top.addView(statusRow)
+        mapTopChrome=top
+        frame.addView(top,FrameLayout.LayoutParams(-1,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(12),dp(10),dp(12),0)
+        })
+
+        val quickFilters=HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false
+            clipToPadding=false
+            overScrollMode=View.OVER_SCROLL_NEVER
+            setPadding(dp(2),dp(1),dp(2),dp(2))
+        }
+        val quickFilterRow=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+        }
+        listOf(
+            "Fuel" to "Fuel",
+            "Parking" to "Parking",
+            "EV charging" to "Charging",
+            "Food & drink" to "Food",
+            "Healthcare" to "Health",
+            "Toilets" to "Toilets",
+            "Roadworks" to "Works",
+            "Hazards" to "Hazards",
+            "Driver reports" to "Reports"
+        ).forEach { (layer,title) ->
+            quickFilterRow.addView(mapQuickLayerChip(layer,title),
+                LinearLayout.LayoutParams(-2,dp(40)).apply { marginEnd=dp(7) })
+        }
+        quickFilters.addView(quickFilterRow)
+        frame.addView(quickFilters,FrameLayout.LayoutParams(-1,dp(46),Gravity.TOP).apply {
+            setMargins(dp(12),dp(98),dp(12),0)
+        })
+
+        val searchPanel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(15),dp(13),dp(15),dp(13))
+            background=rounded(palette.overlay,24)
+            elevation=dp(14).toFloat()
+            visibility=View.GONE
+        }
+        val searchHeader=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+        }
+        mapSearchTitle=label("PLACES NEAR YOU",10f,MINT,true)
+        searchHeader.addView(mapSearchTitle,LinearLayout.LayoutParams(0,-2,1f))
+        searchHeader.addView(action("Close",false){
+            mapSearchPanel?.visibility=View.GONE
+        },LinearLayout.LayoutParams(dp(68),dp(36)))
+        searchPanel.addView(searchHeader)
+        val resultsScroll=ScrollView(this).apply {
+            isVerticalScrollBarEnabled=false
+            overScrollMode=View.OVER_SCROLL_NEVER
+        }
+        mapSearchResults=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        resultsScroll.addView(mapSearchResults)
+        searchPanel.addView(resultsScroll,LinearLayout.LayoutParams(-1,0,1f).apply { topMargin=dp(8) })
+        searchPanel.addView(label("Place data supplied by OpenStreetMap · choose a result to plan a route",8f,MUTED,false)
+            .apply { setPadding(0,dp(8),0,0) })
+        mapSearchPanel=searchPanel
+        frame.addView(searchPanel,FrameLayout.LayoutParams(-1,dp(340),Gravity.TOP).apply {
+            setMargins(dp(12),dp(154),dp(12),0)
+        })
+
+        val controls=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER
+            setPadding(dp(5),dp(5),dp(5),dp(5))
+            background=rounded(palette.overlay,22)
+            elevation=dp(9).toFloat()
+        }
+        threeDButton=action(if(tilted)"3D" else "2D",false){toggleMapTilt()}.apply {
+            textSize=10f
+            minHeight=dp(42)
+        }
+        controls.addView(threeDButton,LinearLayout.LayoutParams(dp(48),dp(44)).apply { bottomMargin=dp(4) })
+        controls.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"Recenter on vehicle",true){
+            followLocation=true
+            val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+            if(fix!=null) updateDriverLocation(fix) else requestLocation()
+        },LinearLayout.LayoutParams(dp(48),dp(46)))
+        mapFloatingControls=controls
+        frame.addView(controls,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            setMargins(0,0,dp(12),dp(72))
+        })
+        val report=iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road issue",false){
+            reportRoadHazard()
+        }
+        report.background=rounded(palette.overlay,18)
+        report.elevation=dp(8).toFloat()
+        mapReportAction=report
+        frame.addView(report,FrameLayout.LayoutParams(dp(50),dp(50),Gravity.END or Gravity.BOTTOM).apply {
+            setMargins(0,0,dp(12),dp(214))
+        })
+
+        val bottom=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(15),dp(8),dp(15),dp(13))
+            background=rounded(palette.overlay,27)
+            elevation=dp(16).toFloat()
+        }
+        val handleHit=FrameLayout(this).apply {
+            isClickable=true
+            contentDescription="Expand or collapse driver workspace"
+            setOnClickListener { setMapWorkspaceExpanded(!mapWorkspaceExpanded) }
+            setOnTouchListener { _,event ->
+                when(event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> { workspaceTouchStartY=event.rawY; true }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val delta=event.rawY-workspaceTouchStartY
+                        if(kotlin.math.abs(delta)>dp(18)) setMapWorkspaceExpanded(delta<0)
+                        else setMapWorkspaceExpanded(!mapWorkspaceExpanded)
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> true
+                    else -> true
+                }
+            }
+        }
+        val handle=View(this).apply {
+            background=rounded(if(daylightPhase==DaylightPhase.NIGHT)0xFF657781.toInt() else 0xFF9AA9AD.toInt(),4)
+        }
+        handleHit.addView(handle,FrameLayout.LayoutParams(dp(38),dp(4),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin=dp(8)
+        })
+        bottom.addView(handleHit,LinearLayout.LayoutParams(-1,dp(27)))
+
+        val sheetHeader=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(0,dp(1),0,dp(5))
+        }
+        val heading=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        heading.addView(label("YOUR DRIVE",9f,MINT,true))
+        routeSummary=label("Ready when you are · search a destination or explore nearby",12f,WHITE,true).apply {
+            setPadding(0,dp(3),0,0)
+            maxLines=2
+        }
+        heading.addView(routeSummary)
+        sheetHeader.addView(heading,LinearLayout.LayoutParams(0,-2,1f))
+        sheetHeader.addView(mapSummary?.let { summary ->
+            label("NEARBY",8f,MUTED,true).apply { gravity=Gravity.END }
+        } ?: label("MAP",8f,MUTED,true))
+        bottom.addView(sheetHeader)
+
+        mapAlertSummary=label("",10f,AMBER,true).apply {
+            setPadding(dp(11),dp(9),dp(11),dp(9))
+            background=rounded(if(daylightPhase==DaylightPhase.NIGHT)0xFF382B1D.toInt() else 0xFFFFF1D9.toInt(),14)
+            visibility=View.GONE
+            setOnClickListener {
+                latestNavigationAlert?.let { signal ->
+                    showMapSearchMessage(
+                        "SOURCE ALERT · " + signal.source.uppercase(Locale.ROOT),
+                        signal.headline + "\n" + signal.evidence +
+                            "\n\nNo coordinates were exposed by this notification, so BusyBee does not place a map pin."
+                    )
+                }
+            }
+        }
+        bottom.addView(mapAlertSummary,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(7) })
+
+        navigationStatus=label("GPS · NAVIGATION OFF",9f,AMBER,true).apply {
+            setPadding(0,dp(2),0,dp(4))
+            maxLines=1
+            visibility=View.GONE
         }
         bottom.addView(navigationStatus)
-        navigationInstruction=label("",12f,WHITE,true).apply {
-            setPadding(dp(2),dp(5),0,0); maxLines=1; visibility=View.GONE
+        navigationInstruction=label("",15f,WHITE,true).apply {
+            setPadding(0,0,0,dp(8))
+            maxLines=2
+            visibility=View.GONE
         }
         bottom.addView(navigationInstruction)
 
+        mapWorkspaceExtra=ScrollView(this).apply {
+            isVerticalScrollBarEnabled=false
+            overScrollMode=View.OVER_SCROLL_NEVER
+            visibility=View.GONE
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation=LinearLayout.VERTICAL
+                setPadding(0,dp(8),0,dp(7))
+                addView(divider())
+                addView(label("LIVE CONTEXT",9f,palette.accent,true).apply { setPadding(0,dp(7),0,dp(5)) })
+                addView(label("Only connected, timestamped sources are shown as live. Nearby place data is map reference data, not live traffic.",9f,palette.mutedText,false).apply {
+                    maxLines=3
+                    setPadding(0,0,0,dp(7))
+                })
+                mapSourceStatus=label("",9f,palette.mutedText,false).apply {
+                    maxLines=3
+                    setPadding(0,0,0,dp(7))
+                }
+                addView(mapSourceStatus)
+                weatherText=label(weatherSummary,9f,palette.mutedText,false).apply {
+                    maxLines=2
+                    setPadding(0,0,0,dp(4))
+                }
+                addView(weatherText)
+                addView(action("Manage connected apps",false){showTab("SOURCES")},
+                    LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
+                addView(action("Map layers & filters",false){showMapLayersDialog()},
+                    LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
+            })
+        }
+        bottom.addView(mapWorkspaceExtra,LinearLayout.LayoutParams(-1,0,1f))
+
         routeActions=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
             visibility=View.GONE
         }
-        val startAction=action("START",true){startNavigation()}.apply {
-            layoutParams=LinearLayout.LayoutParams(0,dp(36),1f)
+        val startAction=action("Start navigation",true){startNavigation()}.apply {
+            layoutParams=LinearLayout.LayoutParams(0,dp(46),1f)
         }
-        val stopAction=action("STOP",false){stopNavigation("Navigation stopped",announce=false)}.apply {
-            layoutParams=LinearLayout.LayoutParams(0,dp(36),1f); visibility=View.GONE
+        val stopAction=action("Stop",false){stopNavigation("Navigation stopped",announce=false)}.apply {
+            layoutParams=LinearLayout.LayoutParams(0,dp(46),1f)
+            visibility=View.GONE
         }
         startNavigationAction=startAction
         stopNavigationAction=stopAction
         routeActions?.addView(startAction)
-        routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(36),1f).apply { marginStart=dp(6) })
-        routeActions?.addView(action("MAPS",false){openExternalNavigation()},
-            LinearLayout.LayoutParams(0,dp(36),1f).apply { marginStart=dp(6) })
-        bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(36)).apply { topMargin=dp(7) })
+        routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
+        routeActions?.addView(action("Open Maps",false){openExternalNavigation()},
+            LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
+        bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(5) })
         mapBottomChrome=bottom
-        frame.addView(bottom,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(dp(10),0,dp(10),dp(10))
+        bottom.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            map?.let(::configureMapLibreOrnaments)
+        }
+        frame.addView(bottom,FrameLayout.LayoutParams(-1,dp(184),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(10),0,dp(10),dp(9))
         })
+        updateMapChromePalette()
+        updateMapSourceStatus()
         return frame
     }
 
-
     private fun promptOtherPlatformCapture() {
-        val name=field("Driver app / platform name","FREENOW")
-        AlertDialog.Builder(this)
-            .setTitle("Connect another driver app")
-            .setView(name)
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Continue") { _,_ ->
-                val platform=name.text.toString().trim()
-                if(platform.length<2) {
-                    Toast.makeText(this,"Enter the platform name.",Toast.LENGTH_SHORT).show()
-                } else {
-                    launchDriverScreenCapture(platform)
-                }
-            }
-            .show()
+        Toast.makeText(
+            this,
+            "Full-display capture is paused because it can mix content from other apps. Use Connected Apps; app-scoped screen observation is being integrated.",
+            Toast.LENGTH_LONG
+        ).show()
+        showTab("SOURCES")
     }
 
     private fun launchDriverScreenCapture(platform:String) {
-        val normalized=platform.trim().take(60)
-        if(normalized.length<2) return
-        pendingCapturePlatform=normalized
-        AlertDialog.Builder(this)
-            .setTitle("Capture only $normalized")
-            .setMessage("When Android opens its screen-sharing picker, select only the $normalized Driver app window. If Android offers only full-screen capture, cancel. BusyBee reads visible text on this device, saves no screenshots, and keeps capture active only until you stop it.")
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Continue") { _,_ ->
-                try {
-                    val manager=getSystemService(MediaProjectionManager::class.java)
-                    nativeCaptureLauncher.launch(manager.createScreenCaptureIntent())
-                } catch(error:Exception) {
-                    Toast.makeText(this,"Android screen capture is unavailable: ${error.javaClass.simpleName}",Toast.LENGTH_LONG).show()
-                }
-            }
-            .show()
+        promptOtherPlatformCapture()
     }
 
     private fun stopDriverScreenCapture() {
@@ -642,91 +1254,170 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this,"Native screen capture stopped.",Toast.LENGTH_SHORT).show()
     }
 
-    /** Search places in BusyBee first; each result can be previewed or routed to. */
-    private fun searchMapPlaces(query:String) {
-        val clean=query.trim()
-        if(clean.isBlank()) { Toast.makeText(this,"Search for a place or address first.",Toast.LENGTH_SHORT).show(); return }
+    private fun planRoute(query:String) {
+        if(!mapStyleState.isReady) {
+            showMapSearchMessage("MAP IS STILL LOADING","Try again in a moment.")
+            return
+        }
+        if(query.isBlank()) {
+            showMapSearchMessage("SEARCH FOR A PLACE","Enter a business name, address or destination.")
+            return
+        }
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
-        val near=map?.cameraPosition?.target ?: fix?.let { LatLng(it.latitude,it.longitude) }
-        routeSummary?.text="Searching places near your map…"
-        routeSummary?.visibility=View.VISIBLE
+        val origin=map?.cameraPosition?.target ?: fix?.let { LatLng(it.latitude,it.longitude) }
+        if(origin==null) {
+            showMapSearchMessage("MAP POSITION UNAVAILABLE","Wait for the map to load, then search again.")
+            return
+        }
+        routeDestinationInput?.clearFocus()
+        runCatching {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(routeDestinationInput?.windowToken,0)
+        }
+        showMapSearchMessage("SEARCHING NEAR YOU","Searching places in Poland…")
         worker.execute {
             try {
-                val candidates=RoutePlanner.searchDestinations(clean,near)
+                val candidates=RoutePlanner.searchDestinations(query,origin)
                 uiCallbacks.post {
-                    if(candidates.isEmpty()) { routeSummary?.text="No matching places found. Try a more specific name or address."; return@post }
-                    val choose:(Int)->Unit={ index -> showDestinationActions(candidates[index]) }
-                    if(candidates.size==1) choose(0)
-                    else AlertDialog.Builder(this).setTitle("Places matching: $clean")
-                        .setItems(candidates.map { it.displayName }.toTypedArray()) { _, selected -> choose(selected) }
-                        .setNegativeButton("Cancel",null).show()
+                    if(candidates.isEmpty()) {
+                        showMapSearchMessage("NO MATCHES","Try a more specific business name or address.")
+                    } else {
+                        showDestinationSearchResults(candidates,origin)
+                    }
                 }
             } catch(error:Exception) {
                 uiCallbacks.post {
-                    routeSummary?.text="Place search unavailable: ${error.message?.take(100) ?: error.javaClass.simpleName}"
-                    mapStatus?.text="● SEARCH UNAVAILABLE"
+                    showMapSearchMessage("SEARCH UNAVAILABLE",
+                        error.message?.take(150) ?: "Check your connection and try again.")
                 }
             }
         }
     }
 
-    private fun showDestinationActions(candidate:DestinationCandidate) {
-        AlertDialog.Builder(this).setTitle(candidate.displayName)
-            .setMessage("Preview this place on the BusyBee map, or calculate a driving route from your current GPS position?")
-            .setNeutralButton("Show on map") { _,_ -> showPlaceOnMap(candidate) }
-            .setPositiveButton("Get directions") { _,_ -> planRouteTo(candidate) }
-            .setNegativeButton("Cancel",null).show()
+    private fun showMapSearchMessage(title:String,detail:String) {
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text=title
+        mapSearchResults?.removeAllViews()
+        mapSearchResults?.addView(label(detail,11f,palette.primaryText,false).apply {
+            setPadding(dp(3),dp(15),dp(3),dp(15))
+        })
+    }
+
+    private fun showDestinationSearchResults(candidates:List<DestinationCandidate>,origin:LatLng) {
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text="PLACES · " + candidates.size
+        val results=mapSearchResults ?: return
+        results.removeAllViews()
+        candidates.forEachIndexed { index,candidate ->
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(2),dp(10),dp(2),dp(10))
+            }
+            val details=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            val placeName=candidate.displayName.substringBefore(",").trim().ifBlank { candidate.displayName }
+            val address=candidate.displayName.removePrefix(placeName).trim().trimStart(',')
+            val distanceKm=RoutePlanner.distanceMeters(origin,candidate.location)/1000.0
+            details.addView(label(placeName,12f,palette.primaryText,true))
+            details.addView(label(
+                (address.ifBlank { "OpenStreetMap place result" }) +
+                    String.format(Locale.US," · %.1f km away",distanceKm),
+                8f,MUTED,false
+            ).apply { setPadding(0,dp(3),0,0);maxLines=2 })
+            row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action("Preview",false) {
+                showPlaceOnMap(candidate)
+            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(5) })
+            row.addView(action("Route",true) {
+                calculateRouteOptions(candidate,origin)
+            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(5) })
+            results.addView(row)
+            results.addView(divider())
+        }
     }
 
     private fun showPlaceOnMap(candidate:DestinationCandidate) {
         val active=map ?: return
-        if(!mapStyleState.isReady) { routeSummary?.text="Map is still loading. Try again in a moment."; return }
+        if(!mapStyleState.isReady) {
+            showMapSearchMessage("MAP IS STILL LOADING","Try again in a moment.")
+            return
+        }
         searchResultMarker?.let { active.removeAnnotation(it) }
-        val icon=IconFactory.getInstance(this).fromBitmap(MapIconArtwork.routeEndpoint(this,true,daylightPhase==DaylightPhase.NIGHT))
-        searchResultMarker=active.addMarker(MarkerOptions().position(candidate.location).title(candidate.displayName)
-            .snippet("Place search · OpenStreetMap / Nominatim").icon(icon))
-        active.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(candidate.location)
-            .zoom(17.2).tilt(if(tilted)48.0 else 0.0).build()),550)
-        routeSummary?.text="PLACE · ${candidate.displayName}"
+        val icon=IconFactory.getInstance(this).fromBitmap(
+            MapIconArtwork.routeEndpoint(this,true,daylightPhase==DaylightPhase.NIGHT)
+        )
+        searchResultMarker=active.addMarker(
+            MarkerOptions().position(candidate.location).title(candidate.displayName)
+                .snippet("Place preview · OpenStreetMap / Nominatim").icon(icon)
+        )
+        active.animateCamera(CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder().target(candidate.location).zoom(17.2)
+                .tilt(if(tilted)48.0 else 0.0).build()
+        ),550)
+        mapSearchTitle?.text="PREVIEW · "+candidate.displayName.substringBefore(",")
+        routeSummary?.text="PLACE · "+candidate.displayName
         routeSummary?.visibility=View.VISIBLE
         mapStatus?.text="● PLACE FOUND"
     }
 
-    private fun planRouteTo(candidate:DestinationCandidate) {
-        if(!mapStyleState.isReady) { routeSummary?.text="Map is still loading. Try again in a moment."; routeSummary?.visibility=View.VISIBLE; return }
+    private fun calculateRouteOptions(candidate:DestinationCandidate,origin:LatLng) {
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
-        val origin=fix?.let { LatLng(it.latitude,it.longitude) }
-        if(origin==null) {
-            routeSummary?.text="Waiting for a fresh GPS fix. Tap LOCATE and try again."
-            routeSummary?.visibility=View.VISIBLE; requestLocation(); return
+        val routeOrigin=fix?.let { LatLng(it.latitude,it.longitude) }
+        if(routeOrigin==null) {
+            showMapSearchMessage("WAITING FOR GPS","A fresh GPS fix is needed to calculate a driving route.")
+            requestLocation()
+            return
         }
-        routeSummary?.text="Calculating driving routes to ${candidate.displayName}…"
-        routeSummary?.visibility=View.VISIBLE
+        showMapSearchMessage("CALCULATING ROUTES","Finding road routes to " + candidate.displayName.substringBefore(",") + "…")
         worker.execute {
             try {
-                val plans=RoutePlanner.planAlternatives(origin,candidate)
+                val plans=RoutePlanner.planAlternatives(routeOrigin,candidate)
                 uiCallbacks.post {
-                    val labels=plans.mapIndexed { index, plan ->
-                        val kind=if(index==0)"FASTEST" else "ALTERNATIVE $index"
-                        String.format(Locale.US,"%s · %.1f km · %.0f min",kind,plan.distanceKm,plan.durationMinutes)
-                    }.toTypedArray()
-                    if(plans.size==1) displayRoute(plans.first(),origin,"FASTEST")
-                    else AlertDialog.Builder(this).setTitle("Choose route · ETA excludes live traffic")
-                        .setItems(labels) { _, routeIndex -> displayRoute(plans[routeIndex],origin,if(routeIndex==0)"FASTEST" else "ALTERNATIVE $routeIndex") }
-                        .setNegativeButton("Cancel",null).show()
+                    if(plans.size==1) {
+                        mapSearchPanel?.visibility=View.GONE
+                        displayRoute(plans.first(),routeOrigin,"FASTEST")
+                    } else showRouteOptions(plans,routeOrigin)
                 }
             } catch(error:Exception) {
                 uiCallbacks.post {
-                    routeSummary?.text="Route unavailable: ${error.message?.take(100) ?: error.javaClass.simpleName}"
-                    mapStatus?.text="● ROUTING UNAVAILABLE"
+                    showMapSearchMessage("ROUTE UNAVAILABLE",
+                        error.message?.take(150) ?: "Check the connection and try again.")
                 }
             }
+        }
+    }
+
+    private fun showRouteOptions(plans:List<RoutePlan>,origin:LatLng) {
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text="CHOOSE A ROUTE"
+        val results=mapSearchResults ?: return
+        results.removeAllViews()
+        plans.forEachIndexed { index,plan ->
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(3),dp(10),dp(3),dp(10))
+            }
+            val title=if(index==0)"FASTEST" else "ALTERNATIVE " + index
+            row.addView(label(title,10f,palette.accent,true))
+            row.addView(label(
+                String.format(Locale.US,"%.1f km  ·  %.0f min",plan.distanceKm,plan.durationMinutes),
+                14f,palette.primaryText,true
+            ).apply { setPadding(0,dp(3),0,dp(2)) })
+            row.addView(label("ROUTE ESTIMATE · NO LIVE TRAFFIC DATA",8f,palette.warning,true))
+            row.addView(action("Use this route",true) {
+                mapSearchPanel?.visibility=View.GONE
+                displayRoute(plan,origin,title)
+            },LinearLayout.LayoutParams(-1,dp(38)).apply { topMargin=dp(7) })
+            results.addView(row)
+            results.addView(divider())
         }
     }
 
     private fun displayRoute(plan:RoutePlan,origin:LatLng,kind:String) {
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
+        mapSearchPanel?.visibility=View.GONE
         stopNavigation("Route ready",announce=false)
+        setMapWorkspaceExpanded(true)
         routePolyline?.let { map?.removeAnnotation(it) }
         routeMarkers.forEach { map?.removeAnnotation(it) };routeMarkers.clear()
         routePolyline=map?.addPolyline(PolylineOptions().addAll(plan.points).color(MINT).width(5f))
@@ -756,6 +1447,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startNavigation() {
+        setMapWorkspaceExpanded(false)
         val route=activeRoute
         if(route==null) {
             Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show()
@@ -772,6 +1464,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         navigating=true
+        setMapWorkspaceExpanded(false)
         followLocation=true
         navigationStatus?.visibility=View.VISIBLE
         navigationInstruction?.visibility=View.VISIBLE
@@ -805,6 +1498,7 @@ class MainActivity : AppCompatActivity() {
     private fun stopNavigation(message:String,announce:Boolean=true) {
         val wasNavigating=navigating
         navigating=false
+        setMapWorkspaceExpanded(false)
         followLocation=false
         rerouteInProgress=false
         offRouteReadings=0
@@ -829,21 +1523,82 @@ class MainActivity : AppCompatActivity() {
         runCatching { textToSpeech?.speak(message,TextToSpeech.QUEUE_FLUSH,null,"busybee-nav-${System.currentTimeMillis()}") }
     }
 
+    private fun refreshMapNavigationAlert(force:Boolean=false) {
+        val now=System.currentTimeMillis()
+        if(!force && now-lastMapAlertRefreshAt<2_000L) return
+        lastMapAlertRefreshAt=now
+        val latest=commands.notices(100).asSequence()
+            .mapNotNull { notice ->
+                NavigationAlertClassifier.classify(
+                    sourceLabel=notice.platform,
+                    title=notice.title,
+                    body=notice.body,
+                    observedAt=notice.capturedAt
+                )
+            }
+            .filter { NavigationAlertClassifier.isFresh(it,now) }
+            .maxByOrNull { it.observedAt }
+        latestNavigationAlert=latest
+        val summary=mapAlertSummary ?: return
+        if(latest==null) {
+            summary.visibility=View.GONE
+            return
+        }
+        val ageSeconds=((now-latest.observedAt)/1000L).coerceAtLeast(0L)
+        val ageLabel=when {
+            ageSeconds<60L -> "just now"
+            ageSeconds<3600L -> (ageSeconds/60L).toString()+" min ago"
+            else -> (ageSeconds/3600L).toString()+" h ago"
+        }
+        summary.text="⚠ " + latest.headline + " · " + ageLabel
+        summary.visibility=View.VISIBLE
+    }
+
+    private fun toggleMapTilt() {
+        if(!mapStyleState.isReady) {
+            mapStatus?.text="● LOADING"
+            return
+        }
+        tilted=!tilted
+        val current=map?.cameraPosition
+        if(current!=null) {
+            map?.animateCamera(CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder()
+                    .target(current.target?:KRAKOW)
+                    .zoom(current.zoom)
+                    .bearing(current.bearing)
+                    .tilt(if(tilted)55.0 else 0.0)
+                    .build()
+            ),350)
+        }
+        threeDButton?.text=if(tilted)"3D" else "2D"
+    }
+
     private fun updateDriverLocation(location:Location) {
         lastLocation=location
+        refreshMapNavigationAlert()
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
         val point=LatLng(location.latitude,location.longitude)
         mapStatus?.text=if(navigating)"● NAVIGATION GPS ACTIVE" else "● LOCATION LIVE"
-        val icon=vehicleIcon ?: IconFactory.getInstance(this).fromBitmap(MapMarkerArtwork.vehicle(this)).also { vehicleIcon=it }
+        smoothedVehicleBearing=VehicleMarkerMath.nextHeading(
+            previousDegrees=smoothedVehicleBearing,
+            speedMetersPerSecond=location.speed,
+            hasBearing=location.hasBearing(),
+            bearingDegrees=location.bearing
+        )
+        val (iconKey,icon)=vehicleMarkerIcon()
         val marker=driverMarker
         if(marker!=null) {
-            marker.position=point
-            marker.icon=icon
+            if(lastVehicleIconKey!=iconKey) marker.icon=icon
+            animateVehicleMarker(marker,point,if(navigating)880L else 650L)
         } else {
             driverMarker=map?.addMarker(
-                MarkerOptions().position(point).title("Your vehicle").snippet("Live Android GPS · heading follows road travel").icon(icon)
+                MarkerOptions().position(point).title("Your vehicle")
+                    .snippet(if(smoothedVehicleBearing==null) "Live Android GPS · heading unavailable" else "Live Android GPS · vehicle heading active")
+                    .icon(icon)
             )
         }
+        lastVehicleIconKey=iconKey
         if(!centeredOnFirstFix || followLocation) {
             maybeRefreshMapPlaces(point)
             updateNavigationCamera(location)
@@ -852,24 +1607,82 @@ class MainActivity : AppCompatActivity() {
         if(navigating) updateNavigation(location)
     }
 
+    private fun animateVehicleMarker(marker:Marker,target:LatLng,durationMs:Long) {
+        val start=marker.position
+        if(RoutePlanner.distanceMeters(start,target)<0.6) return
+        vehiclePositionAnimator?.cancel()
+        val animator=ValueAnimator.ofFloat(0f,1f).apply {
+            duration=durationMs.coerceIn(350L,950L)
+            interpolator=LinearInterpolator()
+            addUpdateListener { frame ->
+                if(driverMarker===marker) {
+                    marker.position=NavigationCameraMath.interpolate(
+                        start,target,(frame.animatedValue as Float).toDouble()
+                    )
+                }
+            }
+        }
+        vehiclePositionAnimator=animator
+        animator.start()
+    }
+
+    private fun vehicleMarkerIcon():Pair<String,Icon> {
+        val cameraBearing=map?.cameraPosition?.bearing ?: 0.0
+        val screenRotation=VehicleMarkerMath.screenRotation(smoothedVehicleBearing,cameraBearing)
+        val rotationBucket=VehicleMarkerMath.rotationBucket(screenRotation)
+        val key=vehicleCategory.lowercase(Locale.ROOT)+":"+rotationBucket
+        val icon=vehicleIconCache[key] ?: IconFactory.getInstance(this)
+            .fromBitmap(MapMarkerArtwork.vehicle(this,vehicleCategory,rotationBucket.toFloat()))
+            .also {
+                vehicleIconCache[key]=it
+                if(vehicleIconCache.size>80) {
+                    val oldest=vehicleIconCache.keys.firstOrNull { cached -> cached!=key }
+                    if(oldest!=null) vehicleIconCache.remove(oldest)
+                }
+            }
+        return key to icon
+    }
+
+    private fun updateVehicleMarkerOrientation() {
+        val marker=driverMarker ?: return
+        val (key,icon)=vehicleMarkerIcon()
+        if(lastVehicleIconKey!=key) {
+            marker.icon=icon
+            lastVehicleIconKey=key
+        }
+    }
+
     /**
      * Forward-facing navigation camera. The camera looks ahead along the GPS
      * course so the vehicle sits lower in the viewport instead of being pinned
      * to the centre of a flat overview map.
      */
     private fun updateNavigationCamera(location:Location) {
+        val active=map ?: return
+        val now=SystemClock.elapsedRealtime()
+        val elapsed=if(lastNavigationCameraAt==0L)760L else (now-lastNavigationCameraAt).coerceIn(420L,1_100L)
+        if(lastNavigationCameraAt!=0L && now-lastNavigationCameraAt<420L) return
+        lastNavigationCameraAt=now
+
         val point=LatLng(location.latitude,location.longitude)
-        val previousBearing=map?.cameraPosition?.bearing ?: 0.0
+        val previousBearing=active.cameraPosition?.bearing ?: 0.0
         val bearing=if(location.hasBearing() && location.speed>1.0f) {
-            NavigationCameraMath.smoothBearing(smoothedNavigationBearing ?: previousBearing,location.bearing.toDouble())
-                .also { smoothedNavigationBearing=it }
+            NavigationCameraMath.smoothBearing(
+                smoothedNavigationBearing ?: previousBearing,
+                location.bearing.toDouble(),
+                NavigationCameraMath.bearingSmoothingWeight(location.speed)
+            ).also { smoothedNavigationBearing=it }
         } else smoothedNavigationBearing ?: previousBearing
-        val cameraTarget=if(navigating && tilted) NavigationCameraMath.aheadOf(point,bearing,if(location.speed>2.0f)48.0 else 26.0) else point
-        val zoom=if(navigating)18.2 else 15.5
+        val speed=location.speed.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val cameraTarget=if(navigating && tilted) {
+            NavigationCameraMath.aheadOf(point,bearing,NavigationCameraMath.lookAheadMeters(speed))
+        } else point
+        val zoom=if(navigating) NavigationCameraMath.navigationZoom(speed) else 15.5
         val tilt=if(navigating && tilted)58.0 else if(tilted)42.0 else 0.0
-        map?.animateCamera(CameraUpdateFactory.newCameraPosition(
+        val duration=if(navigating)NavigationCameraMath.cameraAnimationDurationMs(elapsed).toInt() else 650
+        active.animateCamera(CameraUpdateFactory.newCameraPosition(
             CameraPosition.Builder().target(cameraTarget).zoom(zoom).bearing(bearing).tilt(tilt).build()
-        ),650)
+        ),duration)
     }
 
     /**
@@ -891,22 +1704,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun install3DBuildings(style:Style) {
-        if(style.getSource("openmaptiles")==null || style.getLayer("busybee-3d-buildings")!=null || style.getLayer("building-3d")!=null) return
+        val buildingColor=when(daylightPhase) {
+            DaylightPhase.DAY -> Color.rgb(183,202,190)
+            // Dusk and night share the same bundled BusyBee Night style.
+            DaylightPhase.DUSK, DaylightPhase.NIGHT -> Color.rgb(91,119,132)
+        }
+        val existing=style.getLayer("building-3d") as? FillExtrusionLayer
+        if(existing!=null) {
+            existing.setProperties(
+                PropertyFactory.fillExtrusionColor(buildingColor),
+                PropertyFactory.fillExtrusionOpacity(0.94f)
+            )
+            return
+        }
+        if(style.getLayer("busybee-3d-buildings")!=null) return
+        val sourceId=listOf("openmaptiles","openfreemap").firstOrNull { style.getSource(it)!=null } ?: return
         runCatching {
-            val layer=FillExtrusionLayer("busybee-3d-buildings","openmaptiles").apply {
+            val layer=FillExtrusionLayer("busybee-3d-buildings",sourceId).apply {
                 sourceLayer="building"
                 minZoom=15f
                 setFilter(Expression.all(Expression.has("render_height"),Expression.has("render_min_height")))
-                val buildingColor=when(daylightPhase) {
-                    DaylightPhase.DAY -> Color.rgb(183,202,190)
-                    DaylightPhase.DUSK -> Color.rgb(151,132,111)
-                    DaylightPhase.NIGHT -> Color.rgb(49,78,91)
-                }
                 setProperties(
                     PropertyFactory.fillExtrusionColor(buildingColor),
                     PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                     PropertyFactory.fillExtrusionBase(Expression.get("render_min_height")),
-                    PropertyFactory.fillExtrusionOpacity(0.88f)
+                    PropertyFactory.fillExtrusionOpacity(0.94f)
                 )
             }
             val firstLabelLayer=style.layers.firstOrNull { it is SymbolLayer }?.id
@@ -917,9 +1739,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateMapSummary() {
-        val buildings=mapPlaces.count { it.kind==MapPlaceKind.BUILDING }
-        val entrances=mapPlaces.count { it.kind==MapPlaceKind.ENTRANCE }
-        mapSummary?.text="OSM · ${roadEvents.size} road reports · $buildings buildings · $entrances entrances"
+        val driverPlaces=mapPlaces.count {
+            it.kind!=MapPlaceKind.BUILDING && it.kind!=MapPlaceKind.ENTRANCE
+        }
+        val poiLayers=setOf("Fuel","Parking","EV charging","Food & drink","Healthcare","Toilets")
+        val activePoiLayers=selectedLayers.count { it in poiLayers }
+        mapSummary?.text="OSM · $driverPlaces nearby places · $activePoiLayers POI filters · ${roadEvents.size} road events"
     }
 
     private fun maybeRefreshMapPlaces(center:LatLng,force:Boolean=false) {
@@ -932,7 +1757,7 @@ class MainActivity : AppCompatActivity() {
         lastPlaceFetchAt=now
         lastPlaceFetchCenter=center
         worker.execute {
-            val result=runCatching { MapPlaceLookup.fetch(center.latitude,center.longitude) }
+            val result=runCatching { MapPlaceLookup.fetch(center.latitude,center.longitude,radiusMeters=900) }
             uiCallbacks.post {
                 placeFetchInProgress=false
                 if(result.isSuccess) {
@@ -940,7 +1765,7 @@ class MainActivity : AppCompatActivity() {
                     renderMapPlaces(force=true)
                     updateMapSummary()
                 } else {
-                    Log.w("BusyBee","Building/entrance lookup unavailable",result.exceptionOrNull())
+                    Log.w("BusyBee","Nearby POI lookup unavailable",result.exceptionOrNull())
                 }
             }
         }
@@ -954,21 +1779,17 @@ class MainActivity : AppCompatActivity() {
         lastRenderedPlaceZoom=zoom
         placeMarkers.forEach { active.removeAnnotation(it) }
         placeMarkers.clear()
-        if(zoom<15.5) return
-        val night=daylightPhase==DaylightPhase.NIGHT
+        val center=active.cameraPosition.target ?: KRAKOW
+        val eligible=mapPlaces.filter { feature ->
+            MapPlaceRenderPolicy.isVisible(feature.kind,zoom,selectedLayers)
+        }.sortedBy { RoutePlanner.distanceMeters(center,it.point) }
+        val night=daylightPhase!=DaylightPhase.DAY
         val factory=IconFactory.getInstance(this)
-        val buildings=mapPlaces.filter { it.kind==MapPlaceKind.BUILDING }.take(if(zoom>=17.0)55 else 24)
-        buildings.forEach { feature ->
-            val icon=factory.fromBitmap(MapMarkerArtwork.buildingLabel(this,feature.label,night))
-            active.addMarker(MarkerOptions().position(feature.point).title(feature.label).snippet(feature.detail).icon(icon))
-                ?.let { placeMarkers.add(it) }
-        }
-        if(zoom>=17.0) {
-            mapPlaces.filter { it.kind==MapPlaceKind.ENTRANCE }.take(36).forEach { feature ->
-                val icon=factory.fromBitmap(MapMarkerArtwork.entranceLabel(this,feature.label,night))
-                active.addMarker(MarkerOptions().position(feature.point).title(feature.label).snippet(feature.detail).icon(icon))
-                    ?.let { placeMarkers.add(it) }
-            }
+        eligible.take(MapPlaceRenderPolicy.markerLimit(zoom)).forEach { feature ->
+            val icon=factory.fromBitmap(MapIconArtwork.place(this,feature.kind,night))
+            active.addMarker(
+                MarkerOptions().position(feature.point).title(feature.label).snippet(feature.detail).icon(icon)
+            )?.let { placeMarkers.add(it) }
         }
     }
 
@@ -1030,13 +1851,11 @@ class MainActivity : AppCompatActivity() {
                             navigating=true
                             followLocation=true
                             lastNavigationProgressMeters=RoutePlanner.progressMeters(current,updated.points)
-                            navigationStepIndex=updated.steps.indexOfFirst { it.type!="depart" && it.type!="arrive" && it.distanceAlongRouteMeters>=lastNavigationProgressMeters-40.0 }.let { if(it<0) updated.steps.lastIndex else it }
+                            navigationStepIndex=updated.steps.indexOfFirst {
+                                it.type!="depart" && it.type!="arrive" &&
+                                    it.distanceAlongRouteMeters>=lastNavigationProgressMeters-40.0
+                            }.let { if(it<0) updated.steps.lastIndex else it }
                             navigationAnnouncementStage=0
-                            navigationStatus?.visibility=View.VISIBLE
-                            navigationInstruction?.visibility=View.VISIBLE
-                            startNavigationAction?.visibility=View.GONE
-                            stopNavigationAction?.visibility=View.VISIBLE
-                            routeActions?.visibility=View.VISIBLE
                             navigationStatus?.text="ROUTE UPDATED · CONTINUE"
                             speak("Route updated. ${updated.steps.getOrNull(navigationStepIndex)?.instruction ?: "Continue to destination."}")
                         }
@@ -1262,20 +2081,17 @@ class MainActivity : AppCompatActivity() {
             addView(action(if(notificationAccessEnabled())"RIDE-APP NOTIFICATION ACCESS · ON" else "ENABLE RIDE-APP NOTIFICATION ACCESS",false){startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}.apply{setPadding(0,dp(7),0,dp(7))})
         })
 
-        root.addView(section("MANUAL VISUAL FALLBACK","Use only when a driver-app screen does not expose readable UI text"))
+        root.addView(section("APP SCREEN OBSERVATION","Package-scoped sessions only · no whole-display capture"))
         root.addView(card().apply {
-            addView(label("ONE-SESSION SCREEN WINDOW CAPTURE",9f,AMBER,true))
-            addView(label("Android asks you to select the Uber/Bolt app window for each session. OCR runs locally. This is a fallback, not the normal live-listening path.",9f,MUTED,false).apply{setPadding(0,dp(4),0,dp(8))})
-            val platforms=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-            platforms.addView(action("CAPTURE UBER",false){launchDriverScreenCapture("Uber")},LinearLayout.LayoutParams(0,dp(38),1f))
-            platforms.addView(action("CAPTURE BOLT",false){launchDriverScreenCapture("Bolt")},LinearLayout.LayoutParams(0,dp(38),1f).apply{marginStart=dp(7)})
-            addView(platforms)
-            val extra=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-            extra.addView(action("OTHER APP",false){promptOtherPlatformCapture()},LinearLayout.LayoutParams(0,dp(36),1f))
-            extra.addView(action("STOP",false){stopDriverScreenCapture()},LinearLayout.LayoutParams(dp(82),dp(36)).apply{marginStart=dp(7)})
-            addView(extra.apply{setPadding(0,dp(7),0,dp(5))})
-            addView(label("PROVIDER API ACCESS",9f,AMBER,true))
-            addView(label("Uber Driver API access requires approval. Bolt Fleet API is partner-scoped, not a general individual-driver API. No provider API connection is claimed.",9f,MUTED,false).apply{setPadding(0,dp(3),0,0)})
+            addView(label("PAUSED FOR PRIVACY",9f,AMBER,true))
+            addView(label(
+                "The previous MediaProjection path mirrored the entire display and could read another app while labelling the text as Uber or Bolt. That path is now disabled. Generic foreground observation will return through a selected-app session with explicit scope. Until then, use per-app notifications and the Uber/Bolt visible-UI switches in Connected Apps.",
+                9f,MUTED,false
+            ).apply { setPadding(0,dp(4),0,dp(8)) })
+            addView(action("STOP ANY LEGACY CAPTURE",false){stopDriverScreenCapture()})
+            addView(action("MANAGE CONNECTED APPS",true){showTab("SOURCES")}.apply {
+                setPadding(0,dp(6),0,dp(6))
+            })
         })
 
         val ranked=OfferEngine.rank(commands.offers(),num("cost_per_km",0.85),num("min_per_hour",35.0),num("max_pickup",8.0),num("min_rating",0.0))
@@ -1359,34 +2175,11 @@ class MainActivity : AppCompatActivity() {
         root.addView(kpis)
         root.addView(label("PLATFORMS  ·  ${summary.platforms.joinToString().ifBlank{"No reviewed platforms yet"}}  ·  ${summary.imports} legacy imports",9f,MUTED,false).apply{setPadding(dp(3),dp(10),dp(3),dp(4))})
 
-        val captureStore=DriverAppCaptureStore(this)
-        val observations=captureStore.recent(20)
-        root.addView(section("REVIEW INBOX","Native app observations are suggestions, not earnings, until you confirm them"))
-        if(observations.isEmpty()) {
-            root.addView(card().apply {
-                addView(label("Nothing waiting for review",13f,WHITE,true))
-                addView(label("Start a user-consented session from Offers, select the driver-app window in Android, and open trip or earnings details.",10f,MUTED,false).apply{setPadding(0,dp(4),0,0)})
-                addView(action("OPEN OFFER DESK",false){showTab("OFFERS")}.apply{setPadding(0,dp(7),0,dp(7))})
-            })
-        } else observations.forEach { observation ->
-            root.addView(card().apply {
-                val heading=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-                heading.addView(label(observation.platform.uppercase()+" · "+observation.screenType,10f,MINT,true))
-                heading.addView(View(this@MainActivity),LinearLayout.LayoutParams(0,1,1f))
-                heading.addView(label(dateTime(observation.capturedAt),9f,MUTED,false))
-                addView(heading)
-                addView(label(if(observation.sourceType=="ACCESSIBILITY_UI")"LIVE UI LISTENER" else "MANUAL SCREEN OCR",8f,AMBER,true).apply{setPadding(0,dp(3),0,dp(2))})
-                addView(label(observation.visibleText.take(180),10f,WHITE,false).apply{setPadding(0,dp(3),0,dp(5));maxLines=3})
-                val routeText=listOfNotNull(observation.pickup,observation.dropoff).joinToString(" → ")
-                if(routeText.isNotBlank()) addView(label(routeText,9f,WHITE,true).apply{setPadding(0,dp(2),0,dp(4))})
-                addView(label("Parser confidence · "+String.format(Locale.US,"%.0f%%",observation.parseConfidence*100)+" · heuristic, not a financial guarantee",8f,AMBER,false).apply{setPadding(0,dp(2),0,dp(3))})
-                addView(label("Detected "+money(observation.detectedAmount)+"  ·  "+(observation.distanceKm?.let{"%.1f km".format(Locale.US,it)}?:"distance unknown")+"  ·  "+(observation.durationMinutes?.let{"%.0f min".format(Locale.US,it)}?:"time unknown"),9f,MUTED,false))
-                val actions=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                actions.addView(action("REVIEW & SAVE",true){reviewNativeObservation(observation)},LinearLayout.LayoutParams(0,dp(38),1f))
-                actions.addView(action("DISCARD",false){captureStore.delete(observation.id);showTab("EARNINGS")},LinearLayout.LayoutParams(dp(88),dp(38)).apply{marginStart=dp(7)})
-                addView(actions.apply{setPadding(0,dp(8),0,0)})
-            })
-        }
+        root.addView(card().apply {
+            addView(label("REVIEW QUEUE LIVES IN WORK",10f,MINT,true))
+            addView(label("Captured driver-app evidence stays out of earnings until you review and explicitly classify it.",10f,MUTED,false).apply{setPadding(0,dp(5),0,dp(8))})
+            addView(action("OPEN WORK",true){showTab("WORK")}.apply{setPadding(0,dp(4),0,dp(4))})
+        })
 
         val expenses=commands.totalAmount("Expense",true)
         root.addView(section("VEHICLE ECONOMICS","Keep trip earnings separate from real operating costs"))
@@ -1542,20 +2335,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun reviewNativeObservation(observation: NativeDriverObservation) {
+        if(observation.captureScope!="PACKAGE_SCOPED") {
+            AlertDialog.Builder(this)
+                .setTitle("Unverified legacy capture")
+                .setMessage("This record came from full-display capture. BusyBee cannot prove which app produced it, so it cannot be accepted as trip or earnings evidence. Delete it from Work if it is not needed.")
+                .setPositiveButton("OK",null)
+                .show()
+            return
+        }
         val form=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(18),0,dp(18),0)
         }
-        val types=arrayOf("offer","trip","payout","adjustment")
+        val types=arrayOf("Choose type…","observation","offer","trip","ride","completed_trip","payout","adjustment")
         val type=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,types)
-            val defaultType=when(observation.screenType) {
-                "OFFER" -> "offer"
-                "TRIP" -> "trip"
-                "EARNINGS" -> "payout"
-                else -> "trip"
-            }
-            setSelection(types.indexOf(defaultType).coerceAtLeast(0))
+            setSelection(0)
         }
         val amount=field("Amount / gross (confirm or correct)",observation.detectedAmount?.toString().orEmpty())
         val fees=field("Platform fees (blank = unknown)","")
@@ -1564,7 +2359,7 @@ class MainActivity : AppCompatActivity() {
         val dropoff=field("Drop-off / destination (optional)",observation.dropoff.orEmpty())
         val distance=field("Trip distance km",observation.distanceKm?.toString().orEmpty())
         val duration=field("Trip duration minutes",observation.durationMinutes?.toString().orEmpty())
-        val currency=field("Currency code","PLN")
+        val currency=field("Currency code (3 letters; leave blank if unknown)","")
         val sourceLabel=if(observation.sourceType=="ACCESSIBILITY_UI")"LIVE ANDROID UI OBSERVATION" else "MANUAL ANDROID SCREEN OCR"
         form.addView(label("SOURCE · "+sourceLabel,9f,MINT,true).apply{setPadding(0,0,0,dp(3))})
         form.addView(label("PARSER CONFIDENCE · "+String.format(Locale.US,"%.0f%%",observation.parseConfidence*100)+" · rule-based signal; verify every value",8f,AMBER,false).apply{setPadding(0,0,0,dp(5))})
@@ -1574,15 +2369,14 @@ class MainActivity : AppCompatActivity() {
         form.addView(label("Original on-device evidence",10f,MINT,true).apply { setPadding(0,dp(7),0,dp(4)) })
         form.addView(label(observation.visibleText,10f,MUTED,false).apply { maxLines=8 })
         val scroll=ScrollView(this).apply { addView(form) }
-        AlertDialog.Builder(this)
+        val dialog=AlertDialog.Builder(this)
             .setTitle("Review ${observation.platform} data")
             .setView(scroll)
             .setNegativeButton("Cancel",null)
-            .setNeutralButton("Discard") { _,_ ->
-                DriverAppCaptureStore(this).delete(observation.id)
-                showTab("EARNINGS")
-            }
-            .setPositiveButton("Confirm & save") { _,_ ->
+            .setPositiveButton("Confirm & save",null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 fun parsed(edit:EditText, fieldName:String):Double? {
                     val raw=edit.text.toString().trim()
                     if(raw.isBlank()) return null
@@ -1591,17 +2385,29 @@ class MainActivity : AppCompatActivity() {
                     return value
                 }
                 try {
+                    require(type.selectedItemPosition > 0) { "Choose what this evidence represents, or cancel and leave it in Needs review." }
+                    val selectedType=type.selectedItem.toString()
+                    val reviewedGross=parsed(amount,"Amount")
+                    val reviewedFees=parsed(fees,"Fees")
+                    val reviewedBonus=parsed(bonus,"Bonus")
+                    val reviewedCurrency=currency.text.toString().trim().uppercase(Locale.ROOT)
+                    require(reviewedCurrency.isBlank() || isIso4217CurrencyCode(reviewedCurrency)) {
+                        "Currency must be a valid ISO-4217 code."
+                    }
+                    require(selectedType == "observation" || listOf(reviewedGross,reviewedFees,reviewedBonus).all { it == null } || reviewedCurrency.isNotBlank()) {
+                        "Enter the currency for the financial values, or clear those values if the currency is unknown."
+                    }
                     mirror.saveReviewedNativeObservation(
                         platform=observation.platform,
-                        recordType=type.selectedItem.toString(),
+                        recordType=selectedType,
                         capturedAt=observation.capturedAt,
                         visibleText=observation.visibleText,
-                        gross=parsed(amount,"Amount"),
-                        fees=parsed(fees,"Fees"),
-                        bonus=parsed(bonus,"Bonus"),
+                        gross=reviewedGross,
+                        fees=reviewedFees,
+                        bonus=reviewedBonus,
                         distanceKm=parsed(distance,"Distance"),
                         durationMinutes=parsed(duration,"Duration"),
-                        currency=currency.text.toString(),
+                        currency=reviewedCurrency,
                         pickup=pickup.text.toString(),
                         dropoff=dropoff.text.toString(),
                         sourceName=if(observation.sourceType=="ACCESSIBILITY_UI")"Android live UI listener" else "Android screen capture",
@@ -1609,12 +2415,15 @@ class MainActivity : AppCompatActivity() {
                     )
                     DriverAppCaptureStore(this).delete(observation.id)
                     Toast.makeText(this,"Driver-reviewed record saved with original screen evidence.",Toast.LENGTH_LONG).show()
-                    showTab("EARNINGS")
+                    dialog.dismiss()
+                    showTab("WORK")
                 } catch(error:Exception) {
+                    // Keep the dialog and all edits open so the driver can correct this field.
                     Toast.makeText(this,error.message ?: "Record could not be saved",Toast.LENGTH_LONG).show()
                 }
             }
-            .show()
+        }
+        dialog.show()
     }
 
     private fun openWhatsAppGroup(group: WhatsAppGroupWatch) {
@@ -1658,9 +2467,53 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun buildCaptureSettingsCard():View {
+        val captureStore=DriverAppCaptureStore(this)
+        val waiting=captureStore.recent(100).size
+        val liveEnabled=isDriverAppLiveListenerEnabled()
+        val notificationsEnabled=notificationAccessEnabled()
+        return card().apply {
+            addView(label("CAPTURE & SOURCE STATUS",10f,MINT,true))
+            addView(label(
+                when {
+                    liveEnabled -> "Live screen reading is enabled"
+                    else -> "Live screen reading is not enabled"
+                },
+                15f,WHITE,true
+            ).apply { setPadding(0,dp(6),0,dp(3)) })
+            addView(label(
+                (if(notificationsEnabled) "Driver notifications connected" else "Driver notifications not connected")+
+                    "  ·  "+waiting+" item"+if(waiting==1) " waiting for review" else "s waiting for review",
+                11f,MUTED,false
+            ).apply { setPadding(0,dp(2),0,dp(10)) })
+            addView(action(if(liveEnabled) "Manage screen reading" else "Set up screen reading",true) {
+                openLiveListenerSettings()
+            },LinearLayout.LayoutParams(-1,dp(48)))
+            addView(action(if(notificationsEnabled) "Notification access settings" else "Connect driver notifications",false) {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }.apply { setPadding(0,dp(8),0,dp(8)) })
+            val actions=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+            actions.addView(action("Start one-time screen read",false) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Choose driver app")
+                    .setItems(arrayOf("Uber Driver","Bolt Driver")) { _, index ->
+                        launchDriverScreenCapture(if(index==0) "Uber" else "Bolt")
+                    }
+                    .show()
+            },LinearLayout.LayoutParams(0,dp(44),1f))
+            actions.addView(action("Stop",false) { stopDriverScreenCapture() },
+                LinearLayout.LayoutParams(dp(78),dp(44)).apply { marginStart=dp(7) })
+            addView(actions.apply { setPadding(0,dp(5),0,dp(4)) })
+            addView(action("Open review inbox",false) { showTab("WORK") }.apply {
+                setPadding(0,dp(8),0,dp(8))
+            })
+        }
+    }
+
     private fun buildDriverHubScreen():View{
         val root=columnScroll()
-        root.addView(section("DRIVER HUB","Vehicle, documents, payments and the driver groups you choose to follow."))
+        root.addView(section("YOU","Your vehicle, setup, documents and driver essentials."))
+        root.addView(buildCaptureSettingsCard())
         root.addView(buildVehicleCard())
 
         val quick=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
@@ -1797,6 +2650,10 @@ class MainActivity : AppCompatActivity() {
                     maintenanceCostPerKm=maintenanceValue
                 )
                 commands.saveVehicleProfile(profile)
+                vehicleCategory=profile.category
+                vehicleIconCache.clear()
+                lastVehicleIconKey=null
+                lastLocation?.let(::updateDriverLocation)
                 Toast.makeText(this,if(profile.totalCostPerKm==null)"Vehicle saved. Add consumption and price to calculate cost/km." else "Vehicle saved · ${String.format(Locale.US,"%.3f",profile.totalCostPerKm)} PLN/km used for offer ranking.",Toast.LENGTH_LONG).show()
                 showTab("DRIVER HUB")
             }
@@ -1834,7 +2691,9 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
         val watchedGroupCount=commands.whatsappGroups().count{it.trackingEnabled}
         root.addView(section("LIVE INTELLIGENCE","Real data sources, their permission state and what BusyBee can actually read."))
-        root.addView(section("CONNECTED APPS","Partial source coverage only · no provider API connection is implied"))
+        root.addView(section("INSTALLED APPS","Choose exactly which apps may contribute notification signals. Installed does not mean connected."))
+        root.addView(buildInstalledAppsManagerCard())
+        root.addView(section("RIDE APP DATA COVERAGE","Provider activity remains partial unless a documented API or verified adapter says otherwise."))
         val providerCard = card()
         providerCard.addView(label("UBER DRIVER · BOLT DRIVER", 11f, MINT, true))
         val capturedNotices = commands.notices(500)
@@ -1871,7 +2730,7 @@ class MainActivity : AppCompatActivity() {
         sourceRow(active,"Weather · Open-Meteo","On-demand current weather context near the map centre · not a road-incident feed","ON-DEMAND · WEATHER ONLY")
         sourceRow(active,"Driver location · Android GPS","Location, speed and bearing used for the driver marker and foreground navigation",if(locationGranted)"PERMISSION GRANTED" else "PERMISSION REQUIRED")
         sourceRow(active,"Driver apps · read-only live listener","Uber Driver and Bolt Driver visible UI text-change events, filtered by package · explicit Android Accessibility opt-in",if(isDriverAppLiveListenerEnabled())"ENABLED BY YOU" else "AVAILABLE · USER OPT-IN")
-        sourceRow(active,"Driver app · visual fallback","One-session Android app-window capture with on-device OCR for screens that expose no readable UI text","MANUAL · PER-SESSION CONSENT")
+        sourceRow(active,"Driver app · visual fallback","Legacy full-display MediaProjection path disabled because it could ingest unrelated app content; selected-app observer is the replacement","DISABLED · PRIVACY GUARD")
         sourceRow(active,"BusyBee driver alerts","Local notifications for newly detected offer, trip and earnings events",if(DriverAlertManager.notificationsAllowed(this))"ALLOWED" else "NOTIFICATION PERMISSION REQUIRED")
         sourceRow(active,"Ride-app notifications","Secondary signal from OS notifications; never the only driver-app integration",if(notificationAccessEnabled())"LISTENER PERMISSION ENABLED" else "OPTIONAL PERMISSION")
         sourceRow(active,"WhatsApp selected groups","${watchedGroupCount} group(s) currently enabled · notification content only · no private database access",if(watchedGroupCount>0)"USER SELECTED" else "NO GROUPS SELECTED")
@@ -1905,6 +2764,200 @@ class MainActivity : AppCompatActivity() {
         })
         return root
     }
+    private fun buildInstalledAppsManagerCard(): View {
+        val box = card()
+        val installed = ConnectedAppCatalog.installedLaunchableApps(this)
+        box.addView(label("APP SOURCE CONTROLS", 10f, MINT, true))
+        box.addView(label(
+            "Only enabled apps can contribute notification content. Android notification access is still required. Uber/Bolt visible-screen reading has a separate per-app switch. Other screen-understanding adapters are not connected yet.",
+            9f, MUTED, false
+        ).apply { setPadding(0, dp(5), 0, dp(9)) })
+        box.addView(action(
+            if (notificationAccessEnabled()) "ANDROID NOTIFICATION ACCESS · ENABLED" else "GRANT ANDROID NOTIFICATION ACCESS",
+            false
+        ) {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }, LinearLayout.LayoutParams(-1, dp(38)))
+        box.addView(action("Pause all apps", false) {
+            installed.forEach { app ->
+                ConnectedAppStore.setNotificationCaptureEnabled(this, app.packageName, false)
+                if (ConnectedAppStore.supportsLiveTextObservation(app.packageName)) {
+                    ConnectedAppStore.setAccessibilityCaptureEnabled(this, app.packageName, false)
+                }
+            }
+            showTab("SOURCES")
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
+
+        val search = field("Find an installed app", "")
+        box.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(list)
+        fun render(query: String) {
+            list.removeAllViews()
+            val matches = installed.filter {
+                query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true)
+            }
+            if (matches.isEmpty()) {
+                list.addView(label("No matching launchable apps were found.", 10f, MUTED, false))
+                return
+            }
+            matches.forEach { app ->
+                val packageName = app.packageName
+                val notificationsOn = ConnectedAppStore.isNotificationCaptureEnabled(this, packageName)
+                val hasUiAdapter = ConnectedAppStore.supportsLiveTextObservation(packageName)
+                val uiOn = hasUiAdapter && ConnectedAppStore.isAccessibilityCaptureEnabled(this, packageName)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(9), 0, dp(9))
+                }
+                val appIcon = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull())
+                    contentDescription = app.label
+                }
+                row.addView(appIcon, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
+                val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                details.addView(label(app.label, 11f, WHITE, true))
+                val subtitle = when {
+                    hasUiAdapter -> "Notifications " + (if (notificationsOn) "on" else "off") +
+                        " · visible UI " + (if (uiOn) "on" else "off")
+                    ConnectedAppStore.supportsGroupScopedNotifications(packageName) ->
+                        "Group discovery · message previews only for individually enabled groups"
+                    packageName == "com.waze" || packageName == "com.google.android.apps.maps" ->
+                        "Navigation Connect not connected · notification signals are optional"
+                    else -> "Notification signals only · app-specific screen understanding not connected"
+                }
+                details.addView(label(subtitle, 8f, MUTED, false).apply {
+                    setPadding(0, dp(3), 0, 0)
+                    maxLines = 2
+                })
+                details.addView(label(packageName, 7f, MUTED, false).apply { setPadding(0, dp(2), 0, 0) })
+                row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(action(if (notificationsOn) "PAUSE" else "ENABLE", notificationsOn) {
+                    ConnectedAppStore.setNotificationCaptureEnabled(this, packageName, !notificationsOn)
+                    showTab("SOURCES")
+                }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
+                list.addView(row)
+                if (!ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
+                    list.addView(action("Clear saved data", false) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Clear " + app.label + " data?")
+                            .setMessage("Delete saved notification evidence and visible-UI observations attributed to " + app.label + "? This does not delete reviewed offers or your other driver records.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ ->
+                                val sourceLabel = when (packageName) {
+                                    "com.waze" -> "Waze"
+                                    "com.google.android.apps.maps" -> "Google Maps"
+                                    else -> RidePlatformPackages.platformFor(packageName) ?: app.label
+                                }
+                                commands.deleteNoticesForPlatform(sourceLabel)
+                                DriverAppCaptureStore(this@MainActivity).apply {
+                                    deleteForPlatform(sourceLabel)
+                                    close()
+                                }
+                                refreshMapNavigationAlert(true)
+                                showTab("SOURCES")
+                            }.show()
+                    }, LinearLayout.LayoutParams(-1, dp(32)).apply {
+                        leftMargin = dp(48)
+                        bottomMargin = dp(4)
+                    })
+                }
+
+                if (hasUiAdapter) {
+                    val uiRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(48), 0, 0, dp(7))
+                    }
+                    val state = if (isDriverAppLiveListenerEnabled()) {
+                        if (uiOn) "Live UI reading enabled for this app" else "Live UI reading paused for this app"
+                    } else "Android Accessibility permission required"
+                    uiRow.addView(label(state, 8f, if (uiOn && isDriverAppLiveListenerEnabled()) MINT else AMBER, false),
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                    uiRow.addView(action(if (uiOn) "UI OFF" else "UI ON", uiOn) {
+                        ConnectedAppStore.setAccessibilityCaptureEnabled(this, packageName, !uiOn)
+                        showTab("SOURCES")
+                    }, LinearLayout.LayoutParams(dp(72), dp(34)))
+                    list.addView(uiRow)
+                } else if (ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
+                    val groupPanel = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(48), dp(3), 0, dp(9))
+                    }
+                    val groups = commands.whatsappGroups().filter { it.packageName == packageName }
+                    groupPanel.addView(label("DISCOVERED GROUPS · " + groups.size, 9f, MINT, true))
+                    groupPanel.addView(label(
+                        if (notificationsOn) "Group discovery is enabled. Message previews are saved only for groups individually switched on."
+                        else "Enable this WhatsApp source to discover notification-visible groups. Existing group data remains on this device.",
+                        8f, MUTED, false
+                    ).apply { setPadding(0, dp(3), 0, dp(6)) })
+                    if (groups.isEmpty()) {
+                        groupPanel.addView(label("No groups discovered yet. WhatsApp must expose a group notification to Android.", 8f, MUTED, false))
+                    } else {
+                        val groupActions = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        groupActions.addView(action("Pause all", false) {
+                            groups.filter { it.trackingEnabled }.forEach { commands.setWhatsAppGroupTracking(it.id, false) }
+                            showTab("SOURCES")
+                        }, LinearLayout.LayoutParams(0, dp(34), 1f))
+                        groupActions.addView(action("Clear data", false) {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Clear WhatsApp group data?")
+                                .setMessage("Delete all discovered groups and saved message previews for this WhatsApp app? This cannot be undone.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    groups.forEach { commands.deleteWhatsAppGroup(it.id) }
+                                    showTab("SOURCES")
+                                }.show()
+                        }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(6) })
+                        groupPanel.addView(groupActions)
+                        groups.forEach { group ->
+                            val groupRow = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setPadding(0, dp(6), 0, dp(6))
+                            }
+                            val groupInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                            groupInfo.addView(label(group.title, 9f, WHITE, true).apply { maxLines = 1 })
+                            groupInfo.addView(label(
+                                (if (group.trackingEnabled) "PREVIEWS ON" else "OFF") + " · " +
+                                    group.capturedMessages + " saved · seen " + dateTime(group.lastSeenAt),
+                                7f, if (group.trackingEnabled) MINT else MUTED, false
+                            ).apply { setPadding(0, dp(2), 0, 0); maxLines = 1 })
+                            groupRow.addView(groupInfo, LinearLayout.LayoutParams(0, -2, 1f))
+                            groupRow.addView(action(if (group.trackingEnabled) "Pause" else "Track", group.trackingEnabled) {
+                                commands.setWhatsAppGroupTracking(group.id, !group.trackingEnabled)
+                                showTab("SOURCES")
+                            }, LinearLayout.LayoutParams(dp(72), dp(32)))
+                            groupRow.addView(action("View", false) {
+                                openWhatsAppGroup(group)
+                            }, LinearLayout.LayoutParams(dp(58), dp(32)).apply { marginStart = dp(4) })
+                            groupPanel.addView(groupRow)
+                        }
+                    }
+                    list.addView(groupPanel)
+                }
+                list.addView(divider())
+            }
+            list.addView(label(matches.size.toString() + " launchable app(s) visible to BusyBee · new app sources default off", 8f, MUTED, false)
+                .apply { setPadding(0, dp(8), 0, 0) })
+        }
+
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                render(text?.toString().orEmpty())
+            }
+            override fun afterTextChanged(editable: Editable?) = Unit
+        })
+        render("")
+        return box
+    }
+
     private fun sourceRow(parent:LinearLayout,name:String,detail:String,status:String){
         val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(9),0,dp(9))}
         val healthy=status.startsWith("LIVE") || status.startsWith("ACTIVE") || status.startsWith("ENABLED") || status.startsWith("ALLOWED") || status.startsWith("PERMISSION GRANTED") || status=="USER SELECTED"
@@ -2070,45 +3123,106 @@ class MainActivity : AppCompatActivity() {
                 val granted=grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED
                 DriverAlertManager.setAlertsEnabled(this,granted)
                 Toast.makeText(this,if(granted)"BusyBee driver alerts enabled." else "BusyBee alerts remain off. You can enable them in Android settings.",Toast.LENGTH_LONG).show()
-                if(selectedTab=="OFFERS") showTab("OFFERS")
+                if(selectedTab=="WORK") showTab("WORK")
             }
         }
     }
-    override fun onStart(){CrashDiagnostics.record(this,"lifecycle:onStart");super.onStart();mapView.onStart()}
-    override fun onResume(){
-        CrashDiagnostics.record(this,"lifecycle:onResume")
-        super.onResume()
-        updateTimeBasedAppearance()
-        appearanceHandler.removeCallbacks(appearanceTick)
-        appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
-        mapView.onResume()
-        if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
-        if(::locationManager.isInitialized) {
-            // Apply only a fresh fix if a callback arrived after onPause() removed updates.
-            lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }?.let(::updateDriverLocation)
-            if(navigating || followLocation) startLocationUpdates()
+    override fun onStart() {
+        CrashDiagnostics.record(this,"lifecycle:onStart")
+        super.onStart()
+        if(!mapViewCreated) return
+        try {
+            mapView.onStart()
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
         }
     }
-    override fun onPostResume() {
-        super.onPostResume()
-        // onResume() can run before lifecycle reaches RESUMED. MapLibre style
-        // switches are deferred until this boundary to avoid mutating a paused view.
-        if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
-        activateMapAfterStyleIfResumed()
+
+    override fun onResume() {
+        CrashDiagnostics.record(this,"lifecycle:onResume")
+        super.onResume()
+        if(!mapViewCreated) return
+        try {
+            updateTimeBasedAppearance()
+            updateMapSourceStatus()
+            appearanceHandler.removeCallbacks(appearanceTick)
+            appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
+            mapView.onResume()
+            if(!sourceSignalReceiverRegistered) {
+                ContextCompat.registerReceiver(
+                    this,
+                    sourceSignalReceiver,
+                    IntentFilter(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                sourceSignalReceiverRegistered=true
+            }
+            refreshMapNavigationAlert(force=true)
+            if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+            if(::locationManager.isInitialized) {
+                lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }?.let(::updateDriverLocation)
+                if(navigating || followLocation) startLocationUpdates()
+            }
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
+        }
     }
 
-    override fun onPause(){CrashDiagnostics.record(this,"lifecycle:onPause");appearanceHandler.removeCallbacks(appearanceTick);try{locationManager.removeUpdates(locationListener)}catch(_:Exception){};mapView.onPause();super.onPause()}
-    override fun onStop(){CrashDiagnostics.record(this,"lifecycle:onStop");mapView.onStop();super.onStop()}
-    override fun onLowMemory(){super.onLowMemory();mapView.onLowMemory()}
-    override fun onSaveInstanceState(outState:Bundle){super.onSaveInstanceState(outState);mapView.onSaveInstanceState(outState)}
-    override fun onDestroy(){
+    override fun onPostResume() {
+        super.onPostResume()
+        if(!mapViewCreated) return
+        try {
+            if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+            activateMapAfterStyleIfResumed()
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
+        }
+    }
+
+    override fun onPause() {
+        CrashDiagnostics.record(this,"lifecycle:onPause")
+        appearanceHandler.removeCallbacks(appearanceTick)
+        if(::locationManager.isInitialized) runCatching { locationManager.removeUpdates(locationListener) }
+        if(sourceSignalReceiverRegistered) {
+            runCatching { unregisterReceiver(sourceSignalReceiver) }
+            sourceSignalReceiverRegistered=false
+        }
+        if(mapViewCreated) runCatching { mapView.onPause() }
+        super.onPause()
+    }
+
+    override fun onStop() {
+        CrashDiagnostics.record(this,"lifecycle:onStop")
+        if(mapViewCreated) runCatching { mapView.onStop() }
+        super.onStop()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if(mapViewCreated) runCatching { mapView.onLowMemory() }
+    }
+
+    override fun onSaveInstanceState(outState:Bundle) {
+        super.onSaveInstanceState(outState)
+        if(mapViewCreated) runCatching { mapView.onSaveInstanceState(outState) }
+    }
+
+    override fun onDestroy() {
         CrashDiagnostics.record(this,"lifecycle:onDestroy")
         appearanceHandler.removeCallbacks(appearanceTick)
         if(::locationManager.isInitialized) runCatching { locationManager.removeUpdates(locationListener) }
+        if(sourceSignalReceiverRegistered) {
+            runCatching { unregisterReceiver(sourceSignalReceiver) }
+            sourceSignalReceiverRegistered=false
+        }
+        vehiclePositionAnimator?.cancel()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         worker.shutdownNow()
-        mapView.onDestroy()
+        if(mapViewCreated) runCatching { mapView.onDestroy() }
         super.onDestroy()
     }
 

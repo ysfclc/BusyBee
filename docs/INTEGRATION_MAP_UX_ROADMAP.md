@@ -23,8 +23,8 @@ The current feature branch now changes the primary integration model from repeat
 The draft branch now contains the following corrective implementation:
 
 - A custom top-down vehicle marker replaces the generic map pin. Foreground GPS updates move it; navigation camera-follow uses smoothed GPS course/bearing, a look-ahead target, zoom 18.2 and 58-degree pitch in 3D mode. A deliberate map gesture pauses follow until the locate control re-enters follow mode. Turn instructions are announced in 450 m / 120 m / 35 m approach bands, and the active step advances only after the vehicle passes the maneuver.
-- OpenFreeMap Liberty is the daytime basemap; Fiord and Dark remain dusk/night. A MapLibre fill-extrusion building layer is installed for styles that do not already have one. This is 3D building context and a forward-facing perspective, not a photorealistic 3D road mesh.
-- OpenStreetMap/Overpass supplies named/addressed building ways and multipolygon relations, house-number addresses and mapped entrance/door nodes on demand around the map centre. Labels are zoom-gated to avoid clutter. Named building/address labels and amber entrance/Klatka text pills are visible on the map. Entrance nodes can expose a mapped stairwell type, reference, level or door; individual stairwell letters are shown only when the source actually contains them.
+- OpenFreeMap Liberty is the daytime basemap. Dusk/night use the bundled BusyBee Night style, derived from Liberty so the detailed vector layers and native 3D building extrusion remain available with a purpose-built dark palette. This is 3D building context and a forward-facing perspective, not a photorealistic 3D road mesh.
+- OpenStreetMap/Overpass supplies driver-relevant POIs around the map centre. Building footprints and names are rendered by the vector basemap; no second set of opaque building/entrance text chips is overlaid. Nearby POIs use compact category pictograms and reveal their mapped names/details on tap.
 - Nominatim destination search prefers Polish names and uses a nearby viewbox as a ranking bias, but does not hard-bound results, so destinations in other Polish cities remain searchable. OSRM maneuver instructions use a road reference when the road-name field is absent.
 - The OpenFreeMap styles' default road-label expression may prefer `name_en` over the local OSM `name`. BusyBee overrides the road-name text field for Liberty, Fiord and Dark to prefer `name:pl` on Polish locales, then local `name`, followed by Latin/English fallbacks. This corrects avoidable English-alias substitutions; it cannot correct an inaccurate or missing OSM source tag.
 - A compact map context line shows counts of mapped road observations, buildings and entrances. Place marker redraws are throttled by zoom changes and forced only when new place data or a new style arrives.
@@ -154,3 +154,17 @@ The present screen construction is largely programmatic native TextViews and Lin
 - No official ride-platform API credentials or partner approvals are currently established in this repository.
 - No live-traffic provider has been selected or licensed.
 - Physical-device validation and the original reported IllegalStateException diagnosis remain open.
+
+## Map rendering layer correction — 2026-12-05
+
+The previous implementation made a second set of opaque text-label rectangles from OSM building-centre and entrance points. That duplicated the vector basemap and produced the empty white/dark boxes reported during driver testing. This correction changes the rendering model:
+
+- OpenFreeMap Liberty remains the daytime vector basemap. Dusk/night use the bundled BusyBee Night style, a local dark palette derived from Liberty rather than a separate, reduced dark style.
+- The vector basemap owns streets, land-use, building footprints and labels. BusyBee no longer fetches building/entrance centre points for map overlays or paints building/entrance text chips.
+- Driver-relevant POIs render as compact category glyphs (fuel, parking, charging, food, healthcare, toilets). The mapped name and available tags are shown in the native marker detail on tap.
+- 3D building faces are brightened for night contrast. Existing style extrusion is recoloured where present; otherwise BusyBee adds a MapLibre fill-extrusion layer only when a supported vector source is available and the source exposes render_height/render_min_height.
+- The POI overlay remains zoom-gated and distance-sorted with a capped marker count. This avoids turning the map into a wall of pins.
+
+The rendering approach is grounded in MapLibre Native's supported fill-extrusion layer and OpenFreeMap's vector building data. It does not imply photorealistic imagery, live traffic, or fabricated building heights.
+
+**Verification still required:** CI build and parser/render-policy tests, then target-device visual review in day/night, 2D/3D, dense-centre and low-connectivity conditions.

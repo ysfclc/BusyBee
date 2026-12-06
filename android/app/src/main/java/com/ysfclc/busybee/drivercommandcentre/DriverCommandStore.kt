@@ -116,10 +116,66 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE driver_items ADD COLUMN recurrence TEXT")
-            db.execSQL("ALTER TABLE driver_items ADD COLUMN completed_at INTEGER")
+            if (!hasColumn(db, "driver_items", "recurrence")) {
+                db.execSQL("ALTER TABLE driver_items ADD COLUMN recurrence TEXT")
+            }
+            if (!hasColumn(db, "driver_items", "completed_at")) {
+                db.execSQL("ALTER TABLE driver_items ADD COLUMN completed_at INTEGER")
+            }
         }
         if (oldVersion < 3) createWhatsAppWatchTables(db)
+    }
+
+    /**
+     * A newer app build may have opened this same database before the user installs
+     * an older release. Keep all existing tables/rows and make the current minimum
+     * schema available; never drop data just to satisfy SQLiteOpenHelper's downgrade
+     * callback. Unknown newer columns and tables are deliberately left untouched.
+     */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        ensureMinimumSchema(db)
+    }
+
+    private fun hasTable(db: SQLiteDatabase, table: String): Boolean =
+        db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            arrayOf(table)
+        ).use { it.moveToFirst() }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        if (!hasTable(db, table)) false else db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            var found = false
+            while (cursor.moveToNext()) if (cursor.getString(1) == column) found = true
+            found
+        }
+
+    private fun ensureMinimumSchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS offers(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
+            fare REAL NOT NULL, bonus REAL NOT NULL, pickup_km REAL NOT NULL, trip_km REAL NOT NULL,
+            duration_min REAL NOT NULL, passenger_rating REAL, captured_at INTEGER NOT NULL,
+            source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL)""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS offers_status_time ON offers(status,captured_at DESC)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS notices(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT NOT NULL UNIQUE, platform TEXT NOT NULL,
+            title TEXT NOT NULL, body TEXT NOT NULL, captured_at INTEGER NOT NULL)""")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS driver_items(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT NOT NULL, details TEXT,
+            due_at INTEGER, amount REAL, uri TEXT, done INTEGER NOT NULL DEFAULT 0,
+            recurrence TEXT, completed_at INTEGER)""")
+        if (!hasColumn(db, "driver_items", "recurrence")) {
+            db.execSQL("ALTER TABLE driver_items ADD COLUMN recurrence TEXT")
+        }
+        if (!hasColumn(db, "driver_items", "completed_at")) {
+            db.execSQL("ALTER TABLE driver_items ADD COLUMN completed_at INTEGER")
+        }
+        db.execSQL("""CREATE TABLE IF NOT EXISTS community_docs(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, content TEXT NOT NULL, imported_at INTEGER NOT NULL)""")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS road_reports(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, description TEXT NOT NULL,
+            latitude REAL NOT NULL, longitude REAL NOT NULL, created_at INTEGER NOT NULL)""")
+        db.execSQL("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        createWhatsAppWatchTables(db)
     }
 
     private fun createWhatsAppWatchTables(db: SQLiteDatabase) {
@@ -172,6 +228,11 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
         readableDatabase.rawQuery("SELECT id,platform,title,body,captured_at FROM notices ORDER BY captured_at DESC LIMIT ?",arrayOf(limit.toString())).use { c ->
             while(c.moveToNext()) out.add(CapturedNotice(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4)))
         };return out
+    }
+
+    fun deleteNoticesForPlatform(platform: String): Int {
+        require(platform.isNotBlank())
+        return writableDatabase.delete("notices", "platform=?", arrayOf(platform))
     }
 
     fun addItem(kind:String,title:String,details:String,dueAt:Long?,amount:Double?,uri:String?=null,recurrence:String?=null):Long {

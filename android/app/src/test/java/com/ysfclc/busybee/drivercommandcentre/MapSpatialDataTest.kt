@@ -64,9 +64,65 @@ class MapSpatialDataTest {
     }
 
     @Test
+    fun parsesDriverRelevantPlacesWithTheirOwnLayerCategories() {
+        val result = MapPlaceLookup.parse(
+            """{"elements":[
+                {"type":"way","id":401,"center":{"lat":50.061,"lon":19.937},"tags":{"amenity":"fuel","name":"Fuel Station"}},
+                {"type":"node","id":402,"lat":50.062,"lon":19.938,"tags":{"amenity":"parking","name":"Car Park","fee":"yes"}},
+                {"type":"node","id":403,"lat":50.063,"lon":19.939,"tags":{"amenity":"charging_station","operator":"Green Charge"}},
+                {"type":"node","id":404,"lat":50.064,"lon":19.940,"tags":{"amenity":"restaurant","name":"Lunch Stop","opening_hours":"Mo-Su 08:00-20:00"}},
+                {"type":"node","id":405,"lat":50.065,"lon":19.941,"tags":{"amenity":"pharmacy","name":"Apteka"}},
+                {"type":"node","id":406,"lat":50.066,"lon":19.942,"tags":{"amenity":"toilets"}},
+                {"type":"way","id":407,"center":{"lat":50.067,"lon":19.943},"tags":{"shop":"convenience","brand":"Corner Shop"}}
+            ]}"""
+        )
+        assertEquals(
+            listOf(
+                MapPlaceKind.FUEL, MapPlaceKind.PARKING, MapPlaceKind.CHARGING,
+                MapPlaceKind.FOOD, MapPlaceKind.HEALTH, MapPlaceKind.TOILETS,
+                MapPlaceKind.FOOD
+            ),
+            result.map { it.kind }
+        )
+        assertEquals("Fuel Station", result[0].label)
+        assertEquals("Green Charge", result[2].label)
+        assertTrue(result[1].detail.contains("Fee: yes"))
+        assertTrue(result[3].detail.contains("Mo-Su 08:00-20:00"))
+        assertEquals("Corner Shop", result[6].label)
+    }
+
+    @Test
+    fun overpassQueryRequestsDriverRelevantAmenitiesAndShops() {
+        val query = MapPlaceLookup.query(50.061, 19.937)
+        assertTrue(query.contains("charging_station"))
+        assertTrue(query.contains("parking"))
+        assertTrue(query.contains("pharmacy"))
+        assertTrue(query.contains("restaurant"))
+        assertTrue(query.contains("supermarket"))
+        assertTrue(query.contains("out center tags"))
+    }
+
+    @Test
     fun cameraHeadingSmoothingTakesTheShortestPathAcrossNorth() {
         assertEquals(0.0, NavigationCameraMath.smoothBearing(350.0, 10.0, 0.5), 0.0001)
         assertEquals(0.0, NavigationCameraMath.smoothBearing(10.0, 350.0, 0.5), 0.0001)
+    }
+
+    @Test
+    fun vehicleHeadingIgnoresStationaryBearingAndSmoothsAcrossNorth() {
+        assertEquals(350.0, VehicleMarkerMath.nextHeading(350.0, 0.2f, true, 10f)!!, 0.0001)
+        assertEquals(0.0, VehicleMarkerMath.nextHeading(350.0, 5.0f, true, 10f, smoothingWeight = 0.5)!!, 0.0001)
+        assertEquals(90.0, VehicleMarkerMath.nextHeading(null, 5.0f, true, 450f)!!, 0.0001)
+    }
+
+    @Test
+    fun vehicleMarkerRotationTracksHeadingRelativeToCamera() {
+        assertEquals(0.0, VehicleMarkerMath.screenRotation(0.0, 0.0), 0.0001)
+        assertEquals(0.0, VehicleMarkerMath.screenRotation(90.0, 90.0), 0.0001)
+        assertEquals(270.0, VehicleMarkerMath.screenRotation(0.0, 90.0), 0.0001)
+        assertEquals(0.0, VehicleMarkerMath.screenRotation(null, 90.0), 0.0001)
+        assertEquals(0, VehicleMarkerMath.rotationBucket(359.0))
+        assertEquals(90, VehicleMarkerMath.rotationBucket(88.0))
     }
 
     @Test
@@ -81,14 +137,80 @@ class MapSpatialDataTest {
     }
 
     @Test
-    fun overpassQueryRequestsBuildingAddressesAndEntrances() {
+    fun overpassQueryRequestsDriverPlacesWithoutDuplicatingBasemapBuildingGeometry() {
         val query = MapPlaceLookup.query(50.061, 19.937)
-        assertTrue(query.contains("""["building"]["name"]"""))
-        assertTrue(query.contains("""["building"]["name:pl"]"""))
-        assertTrue(query.contains("""["building"]["official_name"]"""))
-        assertTrue(query.contains("relation(around:"))
-        assertTrue(query.contains("""["addr:housenumber"]"""))
-        assertTrue(query.contains("""["entrance"]"""))
+        assertTrue(query.contains("charging_station"))
+        assertTrue(query.contains("parking"))
+        assertTrue(query.contains("pharmacy"))
+        assertTrue(query.contains("restaurant"))
+        assertTrue(query.contains("supermarket"))
         assertTrue(query.contains("out center tags"))
+        assertTrue(!query.contains("building"))
+        assertTrue(!query.contains("entrance"))
+    }
+
+    @Test
+    fun placeRenderPolicyUsesBasemapForBuildingsAndOnlyShowsEnabledPoiGlyphs() {
+        val enabled = setOf("Fuel", "Parking")
+        assertTrue(MapPlaceRenderPolicy.isVisible(MapPlaceKind.FUEL, 14.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.FOOD, 14.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.BUILDING, 18.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.ENTRANCE, 18.0, enabled))
+        assertTrue(!MapPlaceRenderPolicy.isVisible(MapPlaceKind.FUEL, 12.0, enabled))
+        assertEquals(18, MapPlaceRenderPolicy.markerLimit(14.0))
+        assertEquals(36, MapPlaceRenderPolicy.markerLimit(15.0))
+        assertEquals(64, MapPlaceRenderPolicy.markerLimit(17.0))
+    }
+
+    @Test
+    fun duskAndNightUseBundledBusyBeeNightStyle() {
+        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.DUSK).mapStyleUri)
+        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri)
+    }
+
+    @Test
+    fun bundledNightStyleKeepsDetailedLibertyVectorLayersAndBuildingExtrusion() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val json = org.json.JSONObject(app.assets.open("busybee-night.json").bufferedReader().use { it.readText() })
+        assertEquals("BusyBee Night", json.getString("name"))
+        assertTrue(json.getJSONObject("sources").getJSONObject("openmaptiles").getString("url").contains("tiles.openfreemap.org/planet"))
+        val layers = json.getJSONArray("layers")
+        val backgroundIndex = (0 until layers.length()).first { layers.getJSONObject(it).getString("id") == "background" }
+        val background = layers.getJSONObject(backgroundIndex)
+        assertEquals("#121e27", background.getJSONObject("paint").getString("background-color"))
+        val ids = (0 until layers.length()).map { layers.getJSONObject(it).getString("id") }.toSet()
+        assertTrue(ids.contains("building-3d"))
+        assertTrue(ids.contains("road_minor"))
+        assertTrue(ids.contains("highway-name-major"))
+    }
+    
+    @Test
+    fun navigationCameraAdaptsLookAheadAndZoomToDrivingSpeed() {
+        assertEquals(28.0, NavigationCameraMath.lookAheadMeters(0f), 0.0)
+        assertEquals(105.0, NavigationCameraMath.lookAheadMeters(25f), 0.0)
+        assertTrue(NavigationCameraMath.navigationZoom(25f) < NavigationCameraMath.navigationZoom(0f))
+    }
+
+    @Test
+    fun navigationCameraUsesResponsiveBearingAndBoundedAnimationDurations() {
+        assertTrue(NavigationCameraMath.bearingSmoothingWeight(18f) > NavigationCameraMath.bearingSmoothingWeight(2f))
+        assertEquals(420L, NavigationCameraMath.cameraAnimationDurationMs(100L))
+        assertEquals(900L, NavigationCameraMath.cameraAnimationDurationMs(2000L))
+    }
+
+    @Test
+    fun markerInterpolationMovesAlongGpsSegmentWithoutJumping() {
+        val midpoint = NavigationCameraMath.interpolate(LatLng(50.0, 19.0), LatLng(50.2, 19.4), 0.5)
+        assertEquals(50.1, midpoint.latitude, 0.000001)
+        assertEquals(19.2, midpoint.longitude, 0.000001)
+    }
+    @Test
+    fun foodLayerIsEnabledByDefaultAndAddedOnceToExistingPreferences() {
+        val defaults=setOf("Roadworks","Fuel",MapLayerPreferencePolicy.FOOD_LAYER)
+        assertEquals(defaults,MapLayerPreferencePolicy.restore(null,false,defaults))
+        assertTrue(MapLayerPreferencePolicy.FOOD_LAYER in MapLayerPreferencePolicy.restore(setOf("Roadworks"),false,defaults))
+        assertEquals(setOf("Roadworks"),MapLayerPreferencePolicy.restore(setOf("Roadworks"),true,defaults))
     }
 }
+
+

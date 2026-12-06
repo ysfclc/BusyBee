@@ -7,10 +7,11 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import java.util.Locale
 
 internal enum class MapEventMarkerKind { ROADWORKS, HAZARD, CLOSURE, WEATHER, OTHER }
-internal enum class MapControlIcon { MENU, RECENTER, REPORT }
+internal enum class MapControlIcon { MENU, SEARCH, LAYERS, RECENTER, REPORT }
 
 internal object MapIconPolicy {
     fun eventKind(category: String): MapEventMarkerKind {
@@ -109,6 +110,79 @@ internal object MapIconArtwork {
         }
     }
 
+    /** Compact pictograms keep POI identity on the map without opaque text-label rectangles. */
+    fun place(context: Context, kind: MapPlaceKind, night: Boolean): Bitmap {
+        val accent = when (kind) {
+            MapPlaceKind.FUEL -> Color.rgb(232, 164, 59)
+            MapPlaceKind.PARKING -> Color.rgb(87, 149, 209)
+            MapPlaceKind.CHARGING -> Color.rgb(56, 167, 123)
+            MapPlaceKind.FOOD -> Color.rgb(226, 139, 88)
+            MapPlaceKind.HEALTH -> Color.rgb(179, 109, 199)
+            MapPlaceKind.TOILETS -> Color.rgb(101, 169, 198)
+            MapPlaceKind.BUILDING -> Color.rgb(90, 180, 160)
+            MapPlaceKind.ENTRANCE -> amber
+        }
+        val foreground = if (night) Color.WHITE else ink
+        return bitmap(context, 46) { canvas ->
+            canvas.save()
+            canvas.scale(46f / 58f, 46f / 58f)
+            markerBase(canvas, night, accent)
+            when (kind) {
+                MapPlaceKind.FUEL -> {
+                    val outline = paint(foreground, Paint.Style.STROKE, 2.4f)
+                    canvas.drawRoundRect(RectF(19f, 17f, 34f, 41f), 2f, 2f, outline)
+                    canvas.drawRect(RectF(22f, 20f, 31f, 27f), paint(accent))
+                    canvas.drawLine(22f, 33f, 31f, 33f, outline)
+                    canvas.drawLine(34f, 22f, 40f, 27f, outline)
+                    canvas.drawLine(40f, 27f, 40f, 38f, outline)
+                    canvas.drawLine(37f, 38f, 42f, 38f, outline)
+                    canvas.drawLine(22f, 42f, 32f, 42f, outline)
+                }
+                MapPlaceKind.PARKING -> {
+                    val glyph = paint(foreground).apply {
+                        textSize = 29f
+                        typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+                    }
+                    canvas.drawText("P", 20f, 39f, glyph)
+                }
+                MapPlaceKind.CHARGING -> {
+                    val bolt = Path().apply {
+                        moveTo(32f, 13f); lineTo(20f, 31f); lineTo(28f, 31f)
+                        lineTo(24f, 44f); lineTo(39f, 25f); lineTo(31f, 25f); close()
+                    }
+                    canvas.drawPath(bolt, paint(foreground))
+                }
+                MapPlaceKind.FOOD -> {
+                    val utensil = paint(foreground, Paint.Style.STROKE, 2.4f)
+                    canvas.drawLine(20f, 16f, 20f, 27f, utensil)
+                    canvas.drawLine(16f, 16f, 16f, 23f, utensil)
+                    canvas.drawLine(24f, 16f, 24f, 23f, utensil)
+                    canvas.drawLine(16f, 23f, 24f, 23f, utensil)
+                    canvas.drawLine(20f, 27f, 20f, 43f, utensil)
+                    canvas.drawOval(RectF(32f, 15f, 41f, 29f), utensil)
+                    canvas.drawLine(36.5f, 29f, 36.5f, 43f, utensil)
+                }
+                MapPlaceKind.HEALTH -> {
+                    canvas.drawRoundRect(RectF(25f, 15f, 33f, 43f), 1.5f, 1.5f, paint(foreground))
+                    canvas.drawRoundRect(RectF(15f, 25f, 43f, 33f), 1.5f, 1.5f, paint(foreground))
+                }
+                MapPlaceKind.TOILETS -> {
+                    val glyph = paint(foreground).apply {
+                        textSize = 18f
+                        typeface = Typeface.create("sans-serif-bold", Typeface.NORMAL)
+                    }
+                    canvas.drawText("WC", 15f, 35f, glyph)
+                }
+                MapPlaceKind.BUILDING, MapPlaceKind.ENTRANCE -> {
+                    canvas.drawRoundRect(RectF(18f, 18f, 40f, 40f), 2f, 2f, paint(foreground, Paint.Style.STROKE, 2.4f))
+                    canvas.drawLine(24f, 24f, 24f, 30f, paint(foreground, Paint.Style.STROKE, 2f))
+                    canvas.drawLine(34f, 24f, 34f, 30f, paint(foreground, Paint.Style.STROKE, 2f))
+                }
+            }
+            canvas.restore()
+        }
+    }
+
     fun driverReport(context: Context, night: Boolean): Bitmap = bitmap(context, 58) { canvas ->
         markerBase(canvas, night, mint)
         val bubble = Path().apply {
@@ -142,6 +216,18 @@ internal object MapIconArtwork {
                 canvas.drawLine(4f, 6f, 20f, 6f, p)
                 canvas.drawLine(4f, 12f, 20f, 12f, p)
                 canvas.drawLine(4f, 18f, 20f, 18f, p)
+            }
+            MapControlIcon.SEARCH -> {
+                canvas.drawCircle(10f, 10f, 6f, p)
+                canvas.drawLine(14.5f, 14.5f, 21f, 21f, p)
+            }
+            MapControlIcon.LAYERS -> {
+                val upper = Path().apply { moveTo(12f, 3f); lineTo(21f, 8f); lineTo(12f, 13f); lineTo(3f, 8f); close() }
+                canvas.drawPath(upper, p)
+                canvas.drawLine(4f, 12f, 12f, 16.5f, p)
+                canvas.drawLine(20f, 12f, 12f, 16.5f, p)
+                canvas.drawLine(4f, 16f, 12f, 20.5f, p)
+                canvas.drawLine(20f, 16f, 12f, 20.5f, p)
             }
             MapControlIcon.RECENTER -> {
                 canvas.drawCircle(12f, 12f, 7.5f, p)

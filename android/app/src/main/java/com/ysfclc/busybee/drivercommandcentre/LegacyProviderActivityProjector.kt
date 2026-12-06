@@ -23,6 +23,16 @@ internal object LegacyProviderEventPolicy {
         "offer:$id:${status.trim().lowercase(Locale.ROOT)}"
 
     fun notificationDedupeKey(id: Long): String = "notification:$id"
+
+    /**
+     * Legacy rows contain fields shared across several record types. Only fields
+     * declared by this event's completeness contract may be marked present.
+     */
+    fun completeness(
+        expected: Set<String>,
+        candidatePresent: Set<String>,
+        confidence: Double? = null
+    ): FieldCompleteness = FieldCompleteness(expected, candidatePresent.intersect(expected), confidence)
 }
 class LegacyProviderActivityProjector(
     private val commands: DriverCommandStore,
@@ -170,7 +180,7 @@ class LegacyProviderActivityProjector(
             receivedAtEpochMs = now,
             externalEntityId = externalId,
             payload = payload,
-            completeness = FieldCompleteness(expected, present),
+            completeness = LegacyProviderEventPolicy.completeness(expected, present),
             evidence = EvidenceReference(fingerprint, "mirror-record:$id", EvidenceRetention.KEEP_SOURCE_REFERENCE, redacted = false),
             dedupeKey = externalId?.takeIf { it.isNotBlank() }?.let { "external:$it" } ?: "import:$fingerprint"
         )
