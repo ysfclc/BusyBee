@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
     private var weatherText:TextView?=null
     private var pendingCapturePlatform = "Uber"
     private val selectedLayers= mutableSetOf(
-        "Roadworks","Hazards","Driver reports","Fuel","Parking","EV charging"
+        "Roadworks","Hazards","Driver reports","Fuel","Parking","EV charging","Food & drink"
     )
     private val quickLayerChips=mutableMapOf<String,TextView>()
     private val navButtons=mutableMapOf<String,TextView>()
@@ -671,10 +671,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun restoreMapLayerPreferences() {
-        val saved=getSharedPreferences("busybee_map_preferences",MODE_PRIVATE)
-            .getStringSet("visible_layers",null) ?: return
+        val preferences=getSharedPreferences("busybee_map_preferences",MODE_PRIVATE)
+        val saved=preferences.getStringSet("visible_layers",null)
+        val migrated=preferences.getBoolean("food_layer_default_migration_v1",false)
+        val restored=MapLayerPreferencePolicy.restore(saved,migrated,selectedLayers.toSet())
         selectedLayers.clear()
-        selectedLayers.addAll(saved)
+        selectedLayers.addAll(restored)
+        if(!migrated) {
+            preferences.edit()
+                .putBoolean("food_layer_default_migration_v1",true)
+                .putStringSet("visible_layers",HashSet(restored))
+                .apply()
+        }
     }
 
     private fun persistMapLayerPreferences() {
