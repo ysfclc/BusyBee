@@ -1845,6 +1845,7 @@ class MainActivity : AppCompatActivity() {
         navigationAnnouncementStage=0
         val progress=RoutePlanner.progressMeters(LatLng(fix.latitude,fix.longitude),route.points)
         lastNavigationProgressMeters=progress
+        routeSummary?.text=String.format(Locale.US,"%.1f KM LEFT · %s",((route.distanceKm*1000.0-progress).coerceAtLeast(0.0))/1000.0,route.destinationName)
         driveSessionStore.markNavigating(progress)
         lastDriveSessionWriteAt=SystemClock.elapsedRealtime()
         navigationStepIndex=NavigationGuidance.initialStepIndex(route.steps,progress)
@@ -1893,6 +1894,7 @@ class MainActivity : AppCompatActivity() {
             stopNavigationAction?.visibility=View.GONE
             addStopAction?.visibility=View.GONE
         } else if(activeRoute!=null) {
+            routeSummary?.text=String.format(Locale.US,"%s · %.1f KM · %.0f MIN EST.",activeRoute?.destinationName.orEmpty(),activeRoute?.distanceKm ?: 0.0,activeRoute?.durationMinutes ?: 0.0)
             routeSummary?.visibility=View.VISIBLE
             routeActions?.visibility=View.VISIBLE
             startNavigationAction?.visibility=View.VISIBLE
@@ -2246,6 +2248,7 @@ class MainActivity : AppCompatActivity() {
             lastDriveSessionWriteAt=sessionWriteAt
         }
         val remaining=(route.distanceKm*1000.0-progress).coerceAtLeast(0.0)
+        routeSummary?.text=String.format(Locale.US,"%.1f KM LEFT · %s",remaining/1000.0,route.destinationName)
         if(remaining<35.0 || RoutePlanner.distanceMeters(current,route.destination)<35.0) {
             stopNavigation("You have arrived",announce=false)
             speak("You have arrived at your destination.")
