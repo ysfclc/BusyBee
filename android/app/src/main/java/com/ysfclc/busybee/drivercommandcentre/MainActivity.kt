@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity() {
     private var mapOfferPulse:LinearLayout?=null
     private var mapWorkspaceExtra:View?=null
     private var mapSourceStatus:TextView?=null
+    private var mapNearbyBadge:View?=null
     private var mapFloatingControls:View?=null
     private var mapReportAction:View?=null
     private var mapWorkspaceExpanded=false
@@ -129,6 +130,25 @@ class MainActivity : AppCompatActivity() {
     private var mapDestinationField:EditText?=null
     private var rootContainer:LinearLayout?=null
     private val appearanceHandler=Handler(Looper.getMainLooper())
+    private val navigationGpsWatchdogHandler=Handler(Looper.getMainLooper())
+    private val navigationGpsWatchdog=object:Runnable {
+        override fun run() {
+            if(!navigating || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+            val age=acceptedLocationSample?.let {
+                SystemClock.elapsedRealtime()-it.fixElapsedRealtimeMs
+            }
+            if(age==null || age>10_000L) {
+                mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
+                navigationStatus?.text="GPS SEARCHING · HOLDING LAST POSITION\nETA PAUSED UNTIL A NEW FIX"
+                navigationStatus?.setTextColor(palette.warning)
+                navigationStatus?.visibility=View.VISIBLE
+            }
+            navigationGpsWatchdogHandler.postDelayed(this,2_000L)
+        }
+    }
+    private val navigationGpsWatchdogStarter=Runnable {
+        navigationGpsWatchdogHandler.post(navigationGpsWatchdog)
+    }
     private val appearanceTick=object:Runnable {
         override fun run() {
             updateTimeBasedAppearance()
@@ -1049,8 +1069,9 @@ class MainActivity : AppCompatActivity() {
         }
         setMapWorkspaceExpanded(mapWorkspaceExpanded)
         if(mapStyleState.isReady) renderMapPlaces(force=true)
+        mapNearbyBadge?.visibility=if(active)View.GONE else View.VISIBLE
         navigationStatus?.setTextColor(if(active)palette.accent else palette.warning)
-        navigationStatus?.textSize=if(active)12.5f else 9f
+        navigationStatus?.textSize=if(active)14f else 9f
         routeSummary?.textSize=if(active)18f else 12f
         routeSummary?.maxLines=if(active)1 else 2
         navigationTopPanel?.let { panel ->
@@ -1066,6 +1087,26 @@ class MainActivity : AppCompatActivity() {
         mapReportAction?.let { report ->
             val size=dp(if(active)56 else 50)
             report.layoutParams=report.layoutParams.apply { width=size; height=size }
+        }
+        routeActions?.let { actions ->
+            val actionHeight=dp(if(active)52 else 46)
+            actions.layoutParams=actions.layoutParams.apply { height=actionHeight }
+            for(index in 0 until actions.childCount) {
+                val child=actions.getChildAt(index)
+                child.layoutParams=child.layoutParams.apply { height=actionHeight }
+            }
+        }
+        mapFloatingControls?.let { controls ->
+            (controls as? LinearLayout)?.getChildAt(1)?.let { recenter ->
+                recenter.layoutParams=recenter.layoutParams.apply {
+                    width=dp(if(active)56 else 48)
+                    height=dp(if(active)56 else 46)
+                }
+            }
+            (controls.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.width=if(active)dp(66) else -2
+                controls.layoutParams=params
+            }
         }
     }
 
@@ -1486,9 +1527,8 @@ class MainActivity : AppCompatActivity() {
         }
         heading.addView(routeSummary)
         sheetHeader.addView(heading,LinearLayout.LayoutParams(0,-2,1f))
-        sheetHeader.addView(mapSummary?.let { summary ->
-            label("NEARBY",8f,MUTED,true).apply { gravity=Gravity.END }
-        } ?: label("MAP",8f,MUTED,true))
+        mapNearbyBadge=label("NEARBY",8f,MUTED,true).apply { gravity=Gravity.END }
+        sheetHeader.addView(mapNearbyBadge ?: label("MAP",8f,MUTED,true))
         bottom.addView(sheetHeader)
 
         mapAlertSummary=label("",10f,AMBER,true).apply {
@@ -2090,6 +2130,10 @@ class MainActivity : AppCompatActivity() {
     private fun stopNavigation(message:String,announce:Boolean=true) {
         val wasNavigating=navigating
         navigating=false
+        addStopMode=false
+        routeDestinationInput?.hint="Search a place or destination"
+        mapSearchPanel?.visibility=View.GONE
+        navigationGpsWatchdogHandler.removeCallbacks(navigationGpsWatchdog)
         setNavigationPresentation(false)
         val arrived=message.equals("You have arrived",ignoreCase=true)
         mapStatus?.text=if(arrived)"● DESTINATION REACHED" else "● LOCATION LIVE"
@@ -2785,6 +2829,8 @@ class MainActivity : AppCompatActivity() {
         // Permission/style callbacks may request location before Activity reaches RESUMED.
         // Defer registration until onResume() rather than registering against a paused MapView.
         if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        navigationGpsWatchdogHandler.removeCallbacks(navigationGpsWatchdog)
+        if(navigating) navigationGpsWatchdogHandler.postDelayed(navigationGpsWatchdog,2_000L)
         try {
             // Re-register with mode-appropriate cadence. A previous navigation session
             // must not leave the map using its old high-frequency request after Stop.
@@ -4019,6 +4065,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         CrashDiagnostics.record(this,"lifecycle:onPause")
         appearanceHandler.removeCallbacks(appearanceTick)
+        navigationGpsWatchdogHandler.removeCallbacks(navigationGpsWatchdog)
         if(::locationManager.isInitialized) runCatching { locationManager.removeUpdates(locationListener) }
         if(sourceSignalReceiverRegistered) {
             runCatching { unregisterReceiver(sourceSignalReceiver) }
@@ -4047,6 +4094,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         CrashDiagnostics.record(this,"lifecycle:onDestroy")
         appearanceHandler.removeCallbacks(appearanceTick)
+        navigationGpsWatchdogHandler.removeCallbacks(navigationGpsWatchdog)
         if(::locationManager.isInitialized) runCatching { locationManager.removeUpdates(locationListener) }
         if(sourceSignalReceiverRegistered) {
             runCatching { unregisterReceiver(sourceSignalReceiver) }
