@@ -11,7 +11,7 @@ import android.graphics.Typeface
 import java.util.Locale
 
 internal enum class MapEventMarkerKind { ROADWORKS, HAZARD, CLOSURE, WEATHER, OTHER }
-internal enum class MapControlIcon { MENU, LAYERS, RECENTER, REPORT }
+internal enum class MapControlIcon { MENU, SEARCH, LAYERS, RECENTER, REPORT }
 
 internal object MapIconPolicy {
     fun eventKind(category: String): MapEventMarkerKind {
@@ -216,6 +216,10 @@ internal object MapIconArtwork {
                 canvas.drawLine(4f, 6f, 20f, 6f, p)
                 canvas.drawLine(4f, 12f, 20f, 12f, p)
                 canvas.drawLine(4f, 18f, 20f, 18f, p)
+            }
+            MapControlIcon.SEARCH -> {
+                canvas.drawCircle(10f, 10f, 6f, p)
+                canvas.drawLine(14.5f, 14.5f, 21f, 21f, p)
             }
             MapControlIcon.LAYERS -> {
                 val upper = Path().apply { moveTo(12f, 3f); lineTo(21f, 8f); lineTo(12f, 13f); lineTo(3f, 8f); close() }
