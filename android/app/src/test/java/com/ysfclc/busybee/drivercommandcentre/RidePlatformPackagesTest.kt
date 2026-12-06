@@ -21,6 +21,12 @@ class RidePlatformPackagesTest {
     }
 
     @Test
+    fun recognisesVerifiedFreenowDriverPackage() {
+        assertEquals("FreeNow", RidePlatformPackages.platformFor("taxi.android.driver"))
+        assertEquals("FreeNow", RidePlatformPackages.platformFor("TAXI.ANDROID.DRIVER"))
+    }
+
+    @Test
     fun doesNotCapturePassengerOrLookalikePackages() {
         assertNull(RidePlatformPackages.platformFor("com.ubercab"))
         assertNull(RidePlatformPackages.platformFor("com.ubercab.eats"))
@@ -31,6 +37,8 @@ class RidePlatformPackagesTest {
     @Test
     fun doesNotClaimUnverifiedProvidersAsIntegrated() {
         assertNull(RidePlatformPackages.platformFor("com.freenow.driver"))
+        assertNull(RidePlatformPackages.platformFor("com.example.freenow.driver"))
+        assertNull(RidePlatformPackages.platformFor("taxi.android.passenger"))
         assertNull(RidePlatformPackages.platformFor("com.cabify.driver"))
         assertNull(RidePlatformPackages.platformFor("com.lyft.driver"))
     }
