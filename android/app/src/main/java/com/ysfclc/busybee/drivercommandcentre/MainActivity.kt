@@ -951,7 +951,7 @@ class MainActivity : AppCompatActivity() {
         }
         val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         text.addView(label(
-            best?.let { "BEST MATCH  ·  ${it.offer.platform.uppercase(Locale.ROOT)}  ·  ${String.format(Locale.US,"%.1f",it.netPerHour)} PLN/H" }
+            best?.let { "BEST STORED  ·  ${it.offer.platform.uppercase(Locale.ROOT)}  ·  ${String.format(Locale.US,"%.1f",it.netPerHour)} PLN/H" }
                 ?: "${pending.size} PENDING OFFERS  ·  COMPARISON INCOMPLETE",
             9f,MINT,true
         ).apply { maxLines=1 })
