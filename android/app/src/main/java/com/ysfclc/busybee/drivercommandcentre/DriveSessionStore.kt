@@ -45,14 +45,7 @@ class DriveSessionStore(
      */
     @Synchronized
     fun load(): DriveSessionSnapshot? {
-        val raw = preferences.getString(KEY, null) ?: return null
-        val decoded = DriveSessionCodec.decode(raw) ?: return null
-        val phase = preferences.getString(PHASE_KEY, decoded.phase.name)
-            ?.let { runCatching { DriveSessionPhase.valueOf(it) }.getOrNull() } ?: decoded.phase
-        val progress = preferences.getString(PROGRESS_KEY, null)?.toDoubleOrNull()
-            ?.takeIf { it.isFinite() && it >= 0.0 } ?: decoded.progressMeters
-        val updatedAt = preferences.getLong(UPDATED_AT_KEY, decoded.updatedAtMillis)
-        val current = decoded.copy(phase = phase, progressMeters = progress, updatedAtMillis = updatedAt)
+        val current = readRaw() ?: return null
         if (current.phase == DriveSessionPhase.NAVIGATING) {
             return current.copy(phase = DriveSessionPhase.INTERRUPTED, updatedAtMillis = now())
                 .also(::persistMetadata)
