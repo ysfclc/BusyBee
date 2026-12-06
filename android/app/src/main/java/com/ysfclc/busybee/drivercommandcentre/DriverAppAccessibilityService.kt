@@ -1,11 +1,14 @@
 package com.ysfclc.busybee.drivercommandcentre
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.util.Log
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Read-only observer for explicitly selected ride-driver packages.
@@ -19,6 +22,11 @@ class DriverAppAccessibilityService : AccessibilityService() {
     private val lastReadAtByPackage = mutableMapOf<String,Long>()
     private val lastSnapshotFingerprintByPackage = mutableMapOf<String,String>()
     private val lastSnapshotAtByPackage = mutableMapOf<String,Long>()
+    private val providerEventExecutor = Executors.newSingleThreadExecutor()
+    private val captureStoreLazy = lazy { DriverAppCaptureStore(applicationContext) }
+    private val captureStore by captureStoreLazy
+    private val mirrorStoreLazy = lazy { DriverMirrorStore(applicationContext) }
+    private val mirrorStore by mirrorStoreLazy
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
@@ -51,12 +59,26 @@ class DriverAppAccessibilityService : AccessibilityService() {
         lastSnapshotAtByPackage[packageName] = now
 
         val rowId = runCatching {
-            DriverAppCaptureStore(applicationContext).save(parsed)
+            captureStore.save(parsed)
         }.getOrElse {
             Log.w(TAG, "Could not persist a driver-app observation", it)
             -1L
         }
         if (rowId > 0L) {
+            ProviderScreenEventProjector.project(parsed,rowId,packageName,now)?.let { providerEvent ->
+                providerEventExecutor.execute {
+                    runCatching {
+                        val repository=SqliteProviderEventRepository(mirrorStore)
+                        val result=ProviderEventIngestor(repository).ingest(listOf(providerEvent))
+                        if(result.accepted>0) {
+                            applicationContext.sendBroadcast(
+                                Intent(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED)
+                                    .setPackage(applicationContext.packageName)
+                            )
+                        }
+                    }.onFailure { error -> Log.w(TAG,"Could not ingest scoped provider event",error) }
+                }
+            }
             DriverAlertManager.notifyDriverAppUpdate(
                 applicationContext,
                 platform,
@@ -68,6 +90,14 @@ class DriverAppAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         // There are no gestures or pending actions to cancel.
+    }
+
+    override fun onDestroy() {
+        providerEventExecutor.shutdown()
+        val drained=runCatching { providerEventExecutor.awaitTermination(1500L,TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        if(drained && captureStoreLazy.isInitialized()) runCatching { captureStore.close() }
+        if(drained && mirrorStoreLazy.isInitialized()) runCatching { mirrorStore.close() }
+        super.onDestroy()
     }
 
     private fun collectVisibleText(root: AccessibilityNodeInfo): String {
@@ -104,7 +134,7 @@ class DriverAppAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "BusyBeeAppListener"
         private const val MIN_EVENT_INTERVAL_MS = 700L
-        private const val DUPLICATE_WINDOW_MS = 8_000L
+        private const val DUPLICATE_WINDOW_MS = 30_000L
         private const val MIN_TEXT_LENGTH = 12
         private const val MAX_NODES = 260
         private const val MAX_CAPTURE_CHARS = 4_000
