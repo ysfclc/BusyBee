@@ -1,5 +1,6 @@
 package com.ysfclc.busybee.drivercommandcentre
 
+import android.animation.ValueAnimator
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -31,12 +32,14 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
+import android.view.animation.LinearInterpolator
 import android.view.View
 import android.util.Log
 import android.widget.ArrayAdapter
@@ -140,6 +143,10 @@ class MainActivity : AppCompatActivity() {
     private var vehicleCategory="Compact / sedan"
     private var smoothedVehicleBearing:Double?=null
     private var smoothedNavigationBearing:Double?=null
+    private var vehiclePositionAnimator:ValueAnimator?=null
+    private var lastNavigationCameraAt=0L
+    private var lastNavigationProgressMeters=0.0
+    private var searchResultMarker:Marker?=null
     private val reportMarkers=mutableListOf<Marker>()
     private val routeMarkers=mutableListOf<Marker>()
     private var routePolyline:Polyline?=null
@@ -417,6 +424,7 @@ class MainActivity : AppCompatActivity() {
         routeMarkers.forEach { active.removeAnnotation(it) };routeMarkers.clear()
         routePolyline?.let { active.removeAnnotation(it) };routePolyline=null
         driverMarker?.let { active.removeAnnotation(it) };driverMarker=null
+        searchResultMarker?.let { active.removeAnnotation(it) };searchResultMarker=null
     }
 
     private fun reloadMapStyle() {
@@ -1184,10 +1192,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
-        val origin=fix?.let { LatLng(it.latitude,it.longitude) }
+        val origin=map?.cameraPosition?.target ?: fix?.let { LatLng(it.latitude,it.longitude) }
         if(origin==null) {
-            showMapSearchMessage("WAITING FOR GPS","A fresh location is needed to search near you.")
-            requestLocation()
+            showMapSearchMessage("MAP POSITION UNAVAILABLE","Wait for the map to load, then search again.")
             return
         }
         routeDestinationInput?.clearFocus()
@@ -1246,24 +1253,58 @@ class MainActivity : AppCompatActivity() {
                 8f,MUTED,false
             ).apply { setPadding(0,dp(3),0,0);maxLines=2 })
             row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action("Preview",false) {
+                showPlaceOnMap(candidate)
+            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(5) })
             row.addView(action("Route",true) {
                 calculateRouteOptions(candidate,origin)
-            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(7) })
+            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(5) })
             results.addView(row)
             results.addView(divider())
         }
     }
 
+    private fun showPlaceOnMap(candidate:DestinationCandidate) {
+        val active=map ?: return
+        if(!mapStyleState.isReady) {
+            showMapSearchMessage("MAP IS STILL LOADING","Try again in a moment.")
+            return
+        }
+        searchResultMarker?.let { active.removeAnnotation(it) }
+        val icon=IconFactory.getInstance(this).fromBitmap(
+            MapIconArtwork.routeEndpoint(this,true,daylightPhase==DaylightPhase.NIGHT)
+        )
+        searchResultMarker=active.addMarker(
+            MarkerOptions().position(candidate.location).title(candidate.displayName)
+                .snippet("Place preview · OpenStreetMap / Nominatim").icon(icon)
+        )
+        active.animateCamera(CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder().target(candidate.location).zoom(17.2)
+                .tilt(if(tilted)48.0 else 0.0).build()
+        ),550)
+        mapSearchTitle?.text="PREVIEW · "+candidate.displayName.substringBefore(",")
+        routeSummary?.text="PLACE · "+candidate.displayName
+        routeSummary?.visibility=View.VISIBLE
+        mapStatus?.text="● PLACE FOUND"
+    }
+
     private fun calculateRouteOptions(candidate:DestinationCandidate,origin:LatLng) {
+        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val routeOrigin=fix?.let { LatLng(it.latitude,it.longitude) }
+        if(routeOrigin==null) {
+            showMapSearchMessage("WAITING FOR GPS","A fresh GPS fix is needed to calculate a driving route.")
+            requestLocation()
+            return
+        }
         showMapSearchMessage("CALCULATING ROUTES","Finding road routes to " + candidate.displayName.substringBefore(",") + "…")
         worker.execute {
             try {
-                val plans=RoutePlanner.planAlternatives(origin,candidate)
+                val plans=RoutePlanner.planAlternatives(routeOrigin,candidate)
                 uiCallbacks.post {
                     if(plans.size==1) {
                         mapSearchPanel?.visibility=View.GONE
-                        displayRoute(plans.first(),origin,"FASTEST")
-                    } else showRouteOptions(plans,origin)
+                        displayRoute(plans.first(),routeOrigin,"FASTEST")
+                    } else showRouteOptions(plans,routeOrigin)
                 }
             } catch(error:Exception) {
                 uiCallbacks.post {
@@ -1317,6 +1358,8 @@ class MainActivity : AppCompatActivity() {
         map?.addMarker(MarkerOptions().position(plan.destination).title("Destination").snippet(plan.destinationName).icon(destinationIcon))?.let{routeMarkers.add(it)}
         activeRoute=plan
         navigationStepIndex=0
+        lastNavigationProgressMeters=0.0
+        searchResultMarker?.let { map?.removeAnnotation(it) };searchResultMarker=null
         routeSummary?.text=String.format(Locale.US,"%s · %.1f km · %.0f min · no live traffic",kind,plan.distanceKm,plan.durationMinutes)
         routeSummary?.visibility=View.VISIBLE
         navigationInstruction?.text=plan.steps.firstOrNull { it.type!="depart" }?.instruction ?: "Follow the highlighted route."
@@ -1359,6 +1402,7 @@ class MainActivity : AppCompatActivity() {
         offRouteReadings=0
         navigationAnnouncementStage=0
         val progress=RoutePlanner.progressMeters(LatLng(fix.latitude,fix.longitude),route.points)
+        lastNavigationProgressMeters=progress
         navigationStepIndex=route.steps.indexOfFirst {
             it.type!="depart" && it.type!="arrive" && it.distanceAlongRouteMeters >= progress-40.0
         }.let { if(it<0) route.steps.lastIndex else it }
@@ -1387,6 +1431,7 @@ class MainActivity : AppCompatActivity() {
         rerouteInProgress=false
         offRouteReadings=0
         navigationAnnouncementStage=0
+        lastNavigationProgressMeters=0.0
         navigationStatus?.text=message.uppercase(Locale.getDefault())
         navigationStatus?.visibility=View.GONE
         navigationInstruction?.visibility=View.GONE
@@ -1472,8 +1517,8 @@ class MainActivity : AppCompatActivity() {
         val (iconKey,icon)=vehicleMarkerIcon()
         val marker=driverMarker
         if(marker!=null) {
-            marker.position=point
             if(lastVehicleIconKey!=iconKey) marker.icon=icon
+            animateVehicleMarker(marker,point,if(navigating)880L else 650L)
         } else {
             driverMarker=map?.addMarker(
                 MarkerOptions().position(point).title("Your vehicle")
@@ -1488,6 +1533,25 @@ class MainActivity : AppCompatActivity() {
         }
         centeredOnFirstFix=true
         if(navigating) updateNavigation(location)
+    }
+
+    private fun animateVehicleMarker(marker:Marker,target:LatLng,durationMs:Long) {
+        val start=marker.position
+        if(RoutePlanner.distanceMeters(start,target)<0.6) return
+        vehiclePositionAnimator?.cancel()
+        val animator=ValueAnimator.ofFloat(0f,1f).apply {
+            duration=durationMs.coerceIn(350L,950L)
+            interpolator=LinearInterpolator()
+            addUpdateListener { frame ->
+                if(driverMarker===marker) {
+                    marker.position=NavigationCameraMath.interpolate(
+                        start,target,(frame.animatedValue as Float).toDouble()
+                    )
+                }
+            }
+        }
+        vehiclePositionAnimator=animator
+        animator.start()
     }
 
     private fun vehicleMarkerIcon():Pair<String,Icon> {
@@ -1522,18 +1586,31 @@ class MainActivity : AppCompatActivity() {
      * to the centre of a flat overview map.
      */
     private fun updateNavigationCamera(location:Location) {
+        val active=map ?: return
+        val now=SystemClock.elapsedRealtime()
+        val elapsed=if(lastNavigationCameraAt==0L)760L else (now-lastNavigationCameraAt).coerceIn(420L,1_100L)
+        if(lastNavigationCameraAt!=0L && now-lastNavigationCameraAt<420L) return
+        lastNavigationCameraAt=now
+
         val point=LatLng(location.latitude,location.longitude)
-        val previousBearing=map?.cameraPosition?.bearing ?: 0.0
+        val previousBearing=active.cameraPosition?.bearing ?: 0.0
         val bearing=if(location.hasBearing() && location.speed>1.0f) {
-            NavigationCameraMath.smoothBearing(smoothedNavigationBearing ?: previousBearing,location.bearing.toDouble())
-                .also { smoothedNavigationBearing=it }
+            NavigationCameraMath.smoothBearing(
+                smoothedNavigationBearing ?: previousBearing,
+                location.bearing.toDouble(),
+                NavigationCameraMath.bearingSmoothingWeight(location.speed)
+            ).also { smoothedNavigationBearing=it }
         } else smoothedNavigationBearing ?: previousBearing
-        val cameraTarget=if(navigating && tilted) NavigationCameraMath.aheadOf(point,bearing,if(location.speed>2.0f)48.0 else 26.0) else point
-        val zoom=if(navigating)18.2 else 15.5
+        val speed=location.speed.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val cameraTarget=if(navigating && tilted) {
+            NavigationCameraMath.aheadOf(point,bearing,NavigationCameraMath.lookAheadMeters(speed))
+        } else point
+        val zoom=if(navigating) NavigationCameraMath.navigationZoom(speed) else 15.5
         val tilt=if(navigating && tilted)58.0 else if(tilted)42.0 else 0.0
-        map?.animateCamera(CameraUpdateFactory.newCameraPosition(
+        val duration=if(navigating)NavigationCameraMath.cameraAnimationDurationMs(elapsed).toInt() else 650
+        active.animateCamera(CameraUpdateFactory.newCameraPosition(
             CameraPosition.Builder().target(cameraTarget).zoom(zoom).bearing(bearing).tilt(tilt).build()
-        ),650)
+        ),duration)
     }
 
     /**
@@ -1647,7 +1724,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateNavigation(location:Location) {
         val route=activeRoute ?: return
         val current=LatLng(location.latitude,location.longitude)
-        val progress=RoutePlanner.progressMeters(current,route.points)
+        val progress=NavigationGuidance.monotonicProgress(lastNavigationProgressMeters,RoutePlanner.progressMeters(current,route.points))
+        lastNavigationProgressMeters=progress
         val remaining=(route.distanceKm*1000.0-progress).coerceAtLeast(0.0)
         if(remaining<35.0 || RoutePlanner.distanceMeters(current,route.destination)<35.0) {
             stopNavigation("You have arrived",announce=false)
@@ -1700,7 +1778,11 @@ class MainActivity : AppCompatActivity() {
                             displayRoute(updated,current,"REROUTED")
                             navigating=true
                             followLocation=true
-                            navigationStepIndex=updated.steps.indexOfFirst { it.type!="depart" && it.type!="arrive" }.let { if(it<0) updated.steps.lastIndex else it }
+                            lastNavigationProgressMeters=RoutePlanner.progressMeters(current,updated.points)
+                            navigationStepIndex=updated.steps.indexOfFirst {
+                                it.type!="depart" && it.type!="arrive" &&
+                                    it.distanceAlongRouteMeters>=lastNavigationProgressMeters-40.0
+                            }.let { if(it<0) updated.steps.lastIndex else it }
                             navigationAnnouncementStage=0
                             navigationStatus?.text="ROUTE UPDATED · CONTINUE"
                             speak("Route updated. ${updated.steps.getOrNull(navigationStepIndex)?.instruction ?: "Continue to destination."}")
@@ -1721,8 +1803,11 @@ class MainActivity : AppCompatActivity() {
         val route=activeRoute
         if(route==null) { Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show();return }
         val uri=Uri.parse("google.navigation:q="+route.destination.latitude+","+route.destination.longitude+"&mode=d")
-        try { startActivity(Intent(Intent.ACTION_VIEW,uri)) }
-        catch(_:Exception) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("geo:"+route.destination.latitude+","+route.destination.longitude))) }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage("com.google.android.apps.maps"))
+        } catch(_:Exception) {
+            Toast.makeText(this,"Google Maps is not installed. BusyBee's in-app route remains available.",Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshRoadIntelligence() {
