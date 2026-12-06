@@ -717,11 +717,18 @@ class MainActivity : AppCompatActivity() {
         val observationsResult=runCatching { captureStore.recent(50) }
         val noticesResult=runCatching { commands.notices(20) }
         val historyResult=runCatching { mirror.recent(100) }
+        val providerActivityResult=runCatching {
+            // Legacy stores are projected read-only into the same durable event ledger;
+            // accessibility events already enter that ledger from the live service.
+            LegacyProviderActivityProjector(commands,mirror).project(100)
+            ProviderJourneyStateReducer.reduce(SqliteProviderEventRepository(mirror).events(120))
+        }
         val failures=listOf(
             "offers" to offersResult.exceptionOrNull(),
             "captured observations" to observationsResult.exceptionOrNull(),
             "notifications" to noticesResult.exceptionOrNull(),
-            "saved records" to historyResult.exceptionOrNull()
+            "saved records" to historyResult.exceptionOrNull(),
+            "provider state" to providerActivityResult.exceptionOrNull()
         ).filter { it.second != null }.map { it.first }
         return ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -732,6 +739,7 @@ class MainActivity : AppCompatActivity() {
                         observations=observationsResult.getOrDefault(emptyList()),
                         notices=noticesResult.getOrDefault(emptyList()),
                         history=historyResult.getOrDefault(emptyList()),
+                        providerActivity=providerActivityResult.getOrDefault(emptyList()),
                         rankedOffers=OfferEngine.rank(
                             offersResult.getOrDefault(emptyList()),
                             num("cost_per_km",0.85),
@@ -1021,34 +1029,59 @@ class MainActivity : AppCompatActivity() {
             pulse.visibility=View.GONE
             return
         }
-        val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
+        val now=System.currentTimeMillis()
+        val providerActivity=runCatching {
+            ProviderJourneyStateReducer.reduce(SqliteProviderEventRepository(mirror).events(80),now)
+        }.getOrDefault(emptyList())
+        val latestProviderEvent=ProviderJourneyStateReducer.focusEvent(providerActivity,now)
+        val freshProviderEvent=latestProviderEvent?.takeIf { ProviderJourneyStateReducer.isFresh(it,now) }
+        val lifecycleOverride=freshProviderEvent?.takeIf { it.type in setOf(
+            ProviderEventType.OFFER_ACCEPTED,
+            ProviderEventType.TRIP_STARTED,
+            ProviderEventType.TRIP_COMPLETED,
+            ProviderEventType.TRIP_CANCELLED
+        ) }
         pulse.removeAllViews()
-        if(pending.isEmpty()) {
-            val observedEvent=runCatching { SqliteProviderEventRepository(mirror).events(40) }.getOrDefault(emptyList())
-                .firstOrNull { event ->
-                    event.type==ProviderEventType.OFFER &&
-                        event.sourceMethod==SourceMethod.ANDROID_ACCESSIBILITY_UI &&
-                        !event.isStale(System.currentTimeMillis(),10*60*1000L)
-                }
-            val observedOffer=observedEvent?.payload as? ProviderEventPayload.Offer
-            if(observedEvent==null || observedOffer==null) {
-                pulse.visibility=View.GONE
-                return
-            }
-            val fareLabel=observedOffer.fare?.let { String.format(Locale.US,"%.2f %s",it.amount,it.currency) } ?: "Fare unknown"
-            val routeLabel=when {
-                !observedOffer.pickup.isNullOrBlank() && !observedOffer.destination.isNullOrBlank() -> "${observedOffer.pickup} → ${observedOffer.destination}"
-                !observedOffer.destination.isNullOrBlank() -> "Destination: ${observedOffer.destination}"
-                !observedOffer.pickup.isNullOrBlank() -> "Pickup: ${observedOffer.pickup}"
-                else -> "Offer details incomplete"
+        if(lifecycleOverride!=null) {
+            val providerLabel=when(lifecycleOverride.provider) {
+                ProviderId.UBER -> "UBER"
+                ProviderId.BOLT -> "BOLT"
+                ProviderId.OTHER -> "OTHER"
             }
             val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
             text.addView(label(
-                "OFFER OBSERVED · ${observedEvent.provider.name} · UI SOURCE",
+                "${ProviderJourneyStateReducer.statusLabel(lifecycleOverride,true)} · $providerLabel",
                 9f,MINT,true
             ).apply { maxLines=1 })
             text.addView(label(
-                "$fareLabel · $routeLabel · NOT RANKED (distance not resolved)",
+                "${ProviderJourneyStateReducer.detailLabel(lifecycleOverride)} · ${ProviderJourneyStateReducer.sourceLabel(lifecycleOverride)}",
+                9f,WHITE,false
+            ).apply { maxLines=2 })
+            pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
+            pulse.addView(action("REVIEW",true){showTab("WORK")},LinearLayout.LayoutParams(dp(92),dp(40)))
+            pulse.visibility=View.VISIBLE
+            return
+        }
+        val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
+        if(pending.isEmpty()) {
+            val observedEvent=latestProviderEvent
+            if(observedEvent==null) {
+                pulse.visibility=View.GONE
+                return
+            }
+            val fresh=ProviderJourneyStateReducer.isFresh(observedEvent,now)
+            val providerLabel=when(observedEvent.provider) {
+                ProviderId.UBER -> "UBER"
+                ProviderId.BOLT -> "BOLT"
+                ProviderId.OTHER -> "OTHER"
+            }
+            val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            text.addView(label(
+                "${ProviderJourneyStateReducer.statusLabel(observedEvent,fresh)} · $providerLabel",
+                9f,if(fresh)MINT else AMBER,true
+            ).apply { maxLines=1 })
+            text.addView(label(
+                "${ProviderJourneyStateReducer.detailLabel(observedEvent)} · ${ProviderJourneyStateReducer.sourceLabel(observedEvent)}",
                 9f,WHITE,false
             ).apply { maxLines=2 })
             pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
@@ -1087,7 +1120,6 @@ class MainActivity : AppCompatActivity() {
         pulse.addView(action("COMPARE",true){showTab("WORK")},LinearLayout.LayoutParams(dp(92),dp(40)))
         pulse.visibility=View.VISIBLE
     }
-
     private fun updateMapSourceStatus() {
         val notificationAccess = notificationAccessEnabled()
         fun notificationState(label: String, packageName: String): String {
