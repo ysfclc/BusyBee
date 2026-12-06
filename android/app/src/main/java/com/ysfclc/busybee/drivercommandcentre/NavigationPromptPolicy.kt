@@ -1,6 +1,5 @@
 package com.ysfclc.busybee.drivercommandcentre
 import java.util.Locale
-[object Promise]
 internal object NavigationPromptPolicy {
     fun turnGlyph(modifier: String?): String {
         val value = modifier.orEmpty().trim().lowercase(Locale.ROOT)
