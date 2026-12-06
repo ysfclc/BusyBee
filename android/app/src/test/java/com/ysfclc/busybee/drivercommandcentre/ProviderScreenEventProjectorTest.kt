@@ -70,11 +70,11 @@ class ProviderScreenEventProjectorTest {
     @Test
     fun repeatedIdenticalScreensShareAProviderDedupeKeyWithinTheCaptureWindow() {
         val first = screen("OFFER", "New trip request 25 PLN").copy(capturedAt = 8_000L)
-        val repeated = first.copy(capturedAt = 35_000L)
-        val later = first.copy(capturedAt = 125_000L)
+        val repeated = first.copy(capturedAt = 25_000L)
+        val later = first.copy(capturedAt = 35_000L)
         val firstEvent = ProviderScreenEventProjector.project(first, 1L, "com.ubercab.driver", 9000L)!!
-        val repeatedEvent = ProviderScreenEventProjector.project(repeated, 2L, "com.ubercab.driver", 36000L)!!
-        val laterEvent = ProviderScreenEventProjector.project(later, 3L, "com.ubercab.driver", 126000L)!!
+        val repeatedEvent = ProviderScreenEventProjector.project(repeated, 2L, "com.ubercab.driver", 26000L)!!
+        val laterEvent = ProviderScreenEventProjector.project(later, 3L, "com.ubercab.driver", 36000L)!!
 
         assertEquals(firstEvent.dedupeKey, repeatedEvent.dedupeKey)
         assertTrue(firstEvent.dedupeKey != laterEvent.dedupeKey)
