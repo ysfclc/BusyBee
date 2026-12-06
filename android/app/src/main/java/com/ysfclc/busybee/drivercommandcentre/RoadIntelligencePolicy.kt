@@ -1,0 +1,57 @@
+package com.ysfclc.busybee.drivercommandcentre
+
+import org.maplibre.android.geometry.LatLng
+import java.util.Locale
+
+/**
+ * Selects a small, evenly distributed set of query centres along a planned
+ * route. This is a mapped-OSM corridor lookup, not a live traffic feed.
+ */
+internal object RoadIntelligencePolicy {
+    const val MAX_ROUTE_QUERY_CENTRES = 5
+    const val ROUTE_QUERY_RADIUS_METERS = 1200
+
+    fun queryCentres(routePoints: List<LatLng>, fallback: LatLng): List<LatLng> {
+        if (routePoints.isEmpty()) return listOf(fallback)
+        if (routePoints.size <= MAX_ROUTE_QUERY_CENTRES) return routePoints.distinctBy {
+            coordinateKey(it)
+        }
+        val last = routePoints.lastIndex
+        return (0 until MAX_ROUTE_QUERY_CENTRES).map { slot ->
+            routePoints[(slot.toDouble() * last / (MAX_ROUTE_QUERY_CENTRES - 1)).toInt()]
+        }.distinctBy { coordinateKey(it) }
+    }
+
+    fun overpassQuery(centres: List<LatLng>): String {
+        require(centres.isNotEmpty()) { "At least one road-data query centre is required" }
+        val statements = centres.flatMap { point ->
+            val lat = String.format(Locale.US, "%.6f", point.latitude)
+            val lon = String.format(Locale.US, "%.6f", point.longitude)
+            val around = "(around:$ROUTE_QUERY_RADIUS_METERS,$lat,$lon)"
+            listOf(
+                "node$around[\"highway\"=\"construction\"];",
+                "way$around[\"highway\"=\"construction\"];",
+                "node$around[\"construction\"];",
+                "way$around[\"construction\"];",
+                "node$around[\"hazard\"];",
+                "way$around[\"hazard\"];"
+            )
+        }
+        return "[out:json][timeout:25];(${statements.joinToString("")});out meta center tags;"
+    }
+
+    fun routeDistanceMeters(point: LatLng, routePoints: List<LatLng>): Double? =
+        if (routePoints.size < 2) null else RoutePlanner.distanceToRouteMeters(point, routePoints)
+
+    fun routeDistanceLabel(distanceMeters: Double): String {
+        require(distanceMeters.isFinite() && distanceMeters >= 0.0)
+        return if (distanceMeters < 1000.0) {
+            "${distanceMeters.toInt()} m from planned route"
+        } else {
+            String.format(Locale.US, "%.1f km from planned route", distanceMeters / 1000.0)
+        }
+    }
+
+    private fun coordinateKey(point: LatLng): String =
+        String.format(Locale.US, "%.5f:%.5f", point.latitude, point.longitude)
+}
