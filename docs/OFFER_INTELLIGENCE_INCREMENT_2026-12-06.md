@@ -19,7 +19,7 @@
 The existing offers table did not store currency, while the vehicle-cost assumption is explicitly PLN/km. Comparing an unknown-currency fare against PLN vehicle costs would create a false recommendation.
 
 - Added nullable `offers.currency` with a non-destructive SQLite v3 → v4 migration.
-- Existing offers retain all values and receive `currency = NULL`; no historical currency is guessed.
+- Existing offers retain all values. Prior `manual` and `notification-review` rows are backfilled to PLN because the old entry form explicitly labelled those amounts as PLN; all other historical rows receive `currency = NULL`.
 - The manual/review offer form explicitly labels fare and bonus as PLN and stores `PLN`.
 - Captured/imported offers without confirmed currency remain visible but are excluded from PLN ranking.
 - Foreign-currency offers remain visible but are not compared against the PLN vehicle-cost model.
