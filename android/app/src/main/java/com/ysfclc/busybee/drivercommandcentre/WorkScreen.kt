@@ -166,7 +166,7 @@ fun WorkScreen(
             ) {
                 WorkTab("Inbox", pendingOffers.size + observations.size + providerActivity.size, section == WorkSection.INBOX, Modifier.weight(1f)) { section = WorkSection.INBOX }
                 WorkTab("Trips", trips.size, section == WorkSection.TRIPS, Modifier.weight(1f)) { section = WorkSection.TRIPS }
-                WorkTab("Activity", history.size + offers.size + observations.size + notices.size + providerActivity.size, section == WorkSection.ACTIVITY, Modifier.weight(1f)) { section = WorkSection.ACTIVITY }
+                WorkTab("Activity", history.size + offers.size + observations.size + notices.size, section == WorkSection.ACTIVITY, Modifier.weight(1f)) { section = WorkSection.ACTIVITY }
             }
         }
 
@@ -446,7 +446,7 @@ private fun ProviderActivityCard(state: ProviderActivityState, onOpenProvider: (
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(state.providerLabel,style=MaterialTheme.typography.titleMedium,color=colors.textPrimary,fontWeight=FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            StatusPill("OBSERVED · READ ONLY",colors.surfaceSunken,colors.warning)
+            StatusPill("EVENT LEDGER",colors.surfaceSunken,colors.textSecondary)
         }
         state.latestOfferEvent?.let { event ->
             ProviderLifecycleEvidenceLine("LATEST OFFER",event,now)
