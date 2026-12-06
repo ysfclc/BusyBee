@@ -161,6 +161,7 @@ class MainActivity : AppCompatActivity() {
     private var searchResultMarker:Marker?=null
     private val reportMarkers=mutableListOf<Marker>()
     private val routeMarkers=mutableListOf<Marker>()
+    private var routeCasingPolyline:Polyline?=null
     private var routePolyline:Polyline?=null
     private var routeSummary:TextView?=null
     private var routeActions:LinearLayout?=null
@@ -522,6 +523,7 @@ class MainActivity : AppCompatActivity() {
         lastRenderedPlaceZoom=-1.0
         reportMarkers.forEach { active.removeAnnotation(it) };reportMarkers.clear()
         routeMarkers.forEach { active.removeAnnotation(it) };routeMarkers.clear()
+        routeCasingPolyline?.let { active.removeAnnotation(it) };routeCasingPolyline=null
         routePolyline?.let { active.removeAnnotation(it) };routePolyline=null
         driverMarker?.let { active.removeAnnotation(it) };driverMarker=null
         searchResultMarker?.let { active.removeAnnotation(it) };searchResultMarker=null
@@ -589,11 +591,23 @@ class MainActivity : AppCompatActivity() {
         navigationInstruction?.visibility=View.GONE
         mapStatus?.text=if(session.phase==DriveSessionPhase.ARRIVED) "● DESTINATION REACHED" else "● ROUTE RESTORED"
     }
+    private fun drawRouteLine(active:MapLibreMap,points:List<LatLng>) {
+        routeCasingPolyline?.let { active.removeAnnotation(it) }
+        routePolyline?.let { active.removeAnnotation(it) }
+        val casingColor=RouteVisualPolicy.casingColor(daylightPhase)
+        routeCasingPolyline=active.addPolyline(
+            PolylineOptions().addAll(points).color(casingColor).width(RouteVisualPolicy.CASING_WIDTH_DP)
+        )
+        routePolyline=active.addPolyline(
+            PolylineOptions().addAll(points).color(MINT).width(RouteVisualPolicy.ROUTE_WIDTH_DP)
+        )
+    }
+
     private fun redrawActiveRoute() {
         val route=activeRoute ?: return
         val active=map ?: return
         if(!mapStyleState.isReady) return
-        routePolyline=active.addPolyline(PolylineOptions().addAll(route.points).color(MINT).width(5f))
+        drawRouteLine(active,route.points)
         val origin=activeRouteOrigin ?: lastLocation?.let { LatLng(it.latitude,it.longitude) }
         val factory=IconFactory.getInstance(this)
         val night=daylightPhase==DaylightPhase.NIGHT
@@ -1856,9 +1870,8 @@ class MainActivity : AppCompatActivity() {
         mapSearchPanel?.visibility=View.GONE
         stopNavigation("Route ready",announce=false)
         setMapWorkspaceExpanded(true)
-        routePolyline?.let { map?.removeAnnotation(it) }
+        map?.let { drawRouteLine(it,plan.points) }
         routeMarkers.forEach { marker -> mapMarkerActions.remove(marker); map?.removeAnnotation(marker) };routeMarkers.clear()
-        routePolyline=map?.addPolyline(PolylineOptions().addAll(plan.points).color(MINT).width(5f))
         activeRouteOrigin=origin
         val markerFactory=IconFactory.getInstance(this)
         val markerNight=daylightPhase==DaylightPhase.NIGHT
