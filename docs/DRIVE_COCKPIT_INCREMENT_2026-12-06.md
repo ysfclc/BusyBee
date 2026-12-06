@@ -27,10 +27,9 @@ The product contract defines Drive as a full-screen spatial workspace, with cont
 
 ## Verification still required
 
-- Android unit tests, Rust tests/native library build and signed APK assembly on this exact branch head.
-- Inspect CI output for compile/test/signature/artifact provenance.
-- Install over the existing signed BusyBee app on the target Redmi Note 12 Pro 5G without clearing app data.
-- Verify Drive → Offers → Drive, Drive → Money → Drive and Drive → You → Drive, confirming the map, current route and camera survive.
-- Check dock and floating controls in free-drive, route-preview, active-navigation and expanded-sheet states, including small-screen/large-font behaviour.
+- **Passed on PR head `2d644540626f627a085f9222f3b923241d0d86d3`:** actionlint, Rust tests, Android native library builds, Android unit tests, owned plaintext-observer POC tests/build, signed release APK assembly, `apksigner` verification and checksum/provenance generation.
+- PR artifact uploaded as `busybee-pr-40-797`; it is not the final release artifact.
+- Main-branch signed release build is run #798 on merge commit `be4d061ef06dd44963b24bb6e398c2bfc1410585`.
+- **Still pending:** install over the existing signed BusyBee app on the target Redmi Note 12 Pro 5G without clearing app data; verify Drive → Offers → Drive, Drive → Money → Drive and Drive → You → Drive while confirming map/route/camera state; inspect free-drive, route-preview, active-navigation and expanded-sheet states at normal and large font sizes.
 
 This is a focused UX increment, not the completed redesign or full product target. The multi-provider dispatch, offer comparison, provider-authorised actions, multi-stop route editing, route-aware road events and universal selected-app intelligence remain separate unfinished product milestones.
