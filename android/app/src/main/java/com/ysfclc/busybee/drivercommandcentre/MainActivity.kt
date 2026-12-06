@@ -442,7 +442,10 @@ class MainActivity : AppCompatActivity() {
         map?.let(::configureMapLibreOrnaments)
         if(map!=null) {
             if(activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
-            else renderMapPlaces(force=true)
+            else {
+                renderMapPlaces(force=true)
+                activeRoute?.let { route -> map?.let { drawRouteLine(it,route.points) } }
+            }
         }
     }
 
