@@ -199,7 +199,7 @@ fun WorkScreen(
                     }.lowercase(Locale.ROOT).contains(normalizedQuery)
                 }
                 WorkListFrame {
-                    item { SearchBox(query, { query = it }, "Search offers and captured evidence") }
+                    item { SearchBox(query, { query = it }, "Search offers, provider status and captured evidence") }
                     if (normalizedQuery.isBlank() && pendingOffers.isNotEmpty()) {
                         item {
                             OfferComparisonPanel(
@@ -456,7 +456,7 @@ private fun ProviderActivityCard(state: ProviderActivityState, onOpenProvider: (
         }
         Spacer(Modifier.height(BusyBeeSpace.x2))
         Text(
-            "This status comes from visible app evidence, not an official provider API. Verify the current state in the provider app.",
+            "Provider events are source evidence, not ride controls. Offer and trip rows are separate lifecycle lanes; BusyBee does not assume they describe the same ride without a matching provider identifier. Verify the current state in the provider app.",
             style=MaterialTheme.typography.bodySmall,
             color=colors.textSecondary
         )
