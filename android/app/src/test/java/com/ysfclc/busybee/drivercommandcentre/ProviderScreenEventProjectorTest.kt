@@ -1,7 +1,6 @@
 package com.ysfclc.busybee.drivercommandcentre
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,7 +29,7 @@ class ProviderScreenEventProjectorTest {
         assertTrue(event.completeness.missingFields.containsAll(setOf("pickupDistanceKm", "tripDistanceKm")))
         assertTrue(event.evidence.redacted)
         assertEquals("driver-screen:41", event.evidence.reference)
-        assertFalse((event.payload as ProviderEventPayload.Offer).toString().contains("Main Square") && event.evidence.fingerprint.isBlank())
+        assertEquals(64, event.evidence.fingerprint.length)
         assertEquals(9000L, event.receivedAtEpochMs)
     }
 
