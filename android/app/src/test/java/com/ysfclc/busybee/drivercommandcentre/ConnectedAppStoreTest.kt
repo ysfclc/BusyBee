@@ -24,12 +24,19 @@ class ConnectedAppStoreTest {
     }
 
     @Test
-    fun preservesExistingUberAndBoltNotificationAdaptersButDoesNotEnableUnselectedApps() {
-        assertTrue(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.ubercab.driver"))
-        assertTrue(ConnectedAppStore.isNotificationCaptureEnabled(context, "ee.mtakso.driver"))
-        assertFalse(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.waze"))
-        assertFalse(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.google.android.apps.maps"))
-        assertFalse(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.example.other"))
+    fun everyInstalledAppSourceDefaultsOffUntilExplicitlyEnabled() {
+        listOf(
+            "com.ubercab.driver",
+            "ee.mtakso.driver",
+            "com.whatsapp",
+            "com.whatsapp.w4b",
+            "com.waze",
+            "com.google.android.apps.maps",
+            "com.example.other"
+        ).forEach { packageName ->
+            assertFalse("$packageName must not collect notifications by default",
+                ConnectedAppStore.isNotificationCaptureEnabled(context, packageName))
+        }
     }
 
     @Test
@@ -42,17 +49,21 @@ class ConnectedAppStoreTest {
     }
 
     @Test
-    fun whatsappDiscoveryIsEnabledForUpgradeButGroupBodiesRemainSeparatelyScoped() {
+    fun whatsappGroupDiscoveryRequiresWhatsAppSourceOptInAndGroupBodiesRemainSeparatelyScoped() {
+        assertFalse(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.whatsapp"))
+        assertFalse(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.whatsapp.w4b"))
+        ConnectedAppStore.setNotificationCaptureEnabled(context, "com.whatsapp", true)
         assertTrue(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.whatsapp"))
-        assertTrue(ConnectedAppStore.isNotificationCaptureEnabled(context, "com.whatsapp.w4b"))
         assertTrue(ConnectedAppStore.supportsGroupScopedNotifications("com.whatsapp"))
         assertFalse(ConnectedAppStore.supportsGroupScopedNotifications("com.waze"))
     }
 
     @Test
-    fun liveTextObservationIsLimitedToTheTwoVerifiedRideApps() {
+    fun liveTextObservationIsExplicitlyOptInAndLimitedToVerifiedRideApps() {
+        assertFalse(ConnectedAppStore.isAccessibilityCaptureEnabled(context, "com.ubercab.driver"))
+        assertFalse(ConnectedAppStore.isAccessibilityCaptureEnabled(context, "ee.mtakso.driver"))
+        ConnectedAppStore.setAccessibilityCaptureEnabled(context, "com.ubercab.driver", true)
         assertTrue(ConnectedAppStore.isAccessibilityCaptureEnabled(context, "com.ubercab.driver"))
-        assertTrue(ConnectedAppStore.isAccessibilityCaptureEnabled(context, "ee.mtakso.driver"))
         assertFalse(ConnectedAppStore.isAccessibilityCaptureEnabled(context, "com.waze"))
         assertFalse(ConnectedAppStore.isAccessibilityCaptureEnabled(context, "com.google.android.apps.maps"))
         assertFalse(ConnectedAppStore.supportsLiveTextObservation("com.whatsapp"))
