@@ -107,19 +107,19 @@ internal object ProviderScreenEventProjector {
             ProviderEventType.OFFER_EXPIRED, ProviderEventType.OFFER_CANCELLED -> buildSet {
                 if (!observation.pickup.isNullOrBlank()) add("pickup")
                 if (!observation.dropoff.isNullOrBlank()) add("destination")
-                if (observation.detectedAmount != null) add("fare")
-                if (observation.durationMinutes != null) add("durationMinutes")
+                if (observation.detectedAmount?.let { it.isFinite() && it >= 0.0 } == true) add("fare")
+                if (observation.durationMinutes?.let { it.isFinite() && it >= 0.0 } == true) add("durationMinutes")
             }
             ProviderEventType.TRIP_STARTED, ProviderEventType.TRIP_COMPLETED, ProviderEventType.TRIP_CANCELLED -> buildSet {
                 if (!observation.pickup.isNullOrBlank()) add("pickup")
                 if (!observation.dropoff.isNullOrBlank()) add("destination")
                 if (classifiedTripDistance(observation) != null) add("distanceKm")
                 if (observation.durationMinutes != null) add("durationMinutes")
-                if (observation.detectedAmount != null) add("gross")
+                if (observation.detectedAmount?.let { it.isFinite() && it >= 0.0 } == true) add("gross")
             }
             else -> setOf("screenType")
         }
-        return FieldCompleteness(expected, present, observation.parseConfidence.coerceIn(0.0, 1.0))
+        return FieldCompleteness(expected, present, observation.parseConfidence.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0)
     }
 
     private fun classifiedTripDistance(observation: ParsedDriverScreen): Double? {
