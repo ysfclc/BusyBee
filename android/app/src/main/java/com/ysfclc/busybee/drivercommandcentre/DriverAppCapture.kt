@@ -280,6 +280,11 @@ class DriverAppCaptureStore(context: Context) :
         writableDatabase.delete("observations", "id=?", arrayOf(id.toString()))
     }
 
+    fun deleteForPlatform(platform: String): Int {
+        require(platform.isNotBlank())
+        return writableDatabase.delete("observations", "platform=?", arrayOf(platform))
+    }
+
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(Charsets.UTF_8))
