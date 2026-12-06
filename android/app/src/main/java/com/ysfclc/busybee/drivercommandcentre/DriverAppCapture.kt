@@ -94,12 +94,19 @@ object DriverScreenTextParser {
         if (visibleText.length < 12) return null
 
         val lower = visibleText.lowercase(Locale.ROOT)
+        // Generic words such as "trip", "km", "min", "pickup" or "accept" are
+        // not sufficient evidence that the current screen represents a financial event.
+        // They may justify retaining an observation, but never assigning its event type.
         val relevant = listOf(
-            "trip", "ride", "earnings", "earning", "fare", "pickup", "dropoff",
-            "destination", "accept", "completed", "today", "payment", "payout",
-            "przejazd", "kurs", "zarobki", "przychod", "przychód", "opłata",
-            "odbiór", "miejsce odbioru", "cel podróży", "zaakceptuj", "zakończ",
-            "ukończ", "dzisiaj", "wypłata", "zł", "pln", "km", "min"
+            "trip details", "ride details", "trip complete", "ride complete",
+            "completed trip", "completed ride", "trip summary", "ride summary",
+            "active trip", "active ride", "trip request", "ride request",
+            "new trip", "new ride", "offer", "request", "earnings", "earning",
+            "fare", "pickup", "dropoff", "destination", "payment", "payout",
+            "today's total", "weekly total", "przejazd", "kurs", "zarobki",
+            "przychod", "przychód", "opłata", "odbiór", "miejsce odbioru",
+            "cel podróży", "zaakceptuj", "zakończ", "ukończ", "dzisiaj",
+            "wypłata", "zł", "pln"
         ).any(lower::contains)
         if (!relevant) return null
 
@@ -110,10 +117,22 @@ object DriverScreenTextParser {
         val distance = distancePattern.find(visibleText)?.groupValues?.getOrNull(1)
             ?.replace(',', '.')?.toDoubleOrNull()
         val duration = durationPattern.find(visibleText)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        // Classification is intentionally conservative and ordered by completed
+        // financial/driver activity before offer language. Pickup/drop-off labels,
+        // generic "accept" controls and distance/time units are not offer evidence.
         val screenType = when {
-            listOf("earnings", "payout", "payment", "today's total", "weekly total", "zarobki", "przychód", "przychody", "wypłata", "rozliczenie").any(lower::contains) -> "EARNINGS"
-            listOf("accept", "pickup", "dropoff", "destination", "offer", "zaakceptuj", "odbiór", "cel podróży", "oferta").any(lower::contains) -> "OFFER"
-            listOf("trip complete", "ride complete", "completed trip", "trip details", "zakończono przejazd", "przejazd zakończony", "ukończono kurs").any(lower::contains) -> "TRIP"
+            listOf("earnings", "earning", "payout", "payment", "today's total", "weekly total",
+                "zarobki", "przychód", "przychody", "wypłata", "rozliczenie").any(lower::contains) -> "EARNINGS"
+            listOf("trip complete", "ride complete", "completed trip", "completed ride",
+                "trip details", "ride details", "trip summary", "ride summary", "trip receipt",
+                "ride receipt", "zakończono przejazd", "przejazd zakończony", "ukończono kurs",
+                "szczegóły przejazdu", "podsumowanie przejazdu").any(lower::contains) -> "TRIP"
+            listOf("trip in progress", "ride in progress", "active trip", "active ride",
+                "on trip", "on ride", "przejazd w toku", "kurs w trakcie").any(lower::contains) -> "TRIP"
+            listOf("new trip offer", "new ride offer", "new trip request", "new ride request",
+                "trip request", "ride request", "new offer", "offer details", "offer received",
+                "offer expires", "nowa oferta", "nowy kurs", "zaakceptuj ofertę",
+                "zaakceptuj kurs", "oferta przejazdu").any(lower::contains) -> "OFFER"
             else -> "DRIVER SCREEN"
         }
 
