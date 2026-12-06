@@ -42,6 +42,24 @@ class NavigationGuidanceTest {
     }
     
     @Test
+    fun multiLegProgressSkipsArrivalAndDepartureBoundariesAtWaypoints() {
+        val point=org.maplibre.android.geometry.LatLng(50.0,19.0)
+        fun step(type:String, distance:Double)=RouteStep(type,type,"","",0.0,0.0,point,distance)
+        val steps=listOf(
+            step("depart",0.0),
+            step("turn",500.0),
+            step("arrive",1200.0),
+            step("depart",1200.0),
+            step("turn",1800.0),
+            step("arrive",2400.0)
+        )
+        assertEquals(1,NavigationGuidance.initialStepIndex(steps,0.0))
+        assertEquals(4,NavigationGuidance.advanceStepIndex(steps,1,550.0))
+        assertEquals(4,NavigationGuidance.advanceStepIndex(steps,1,1500.0))
+        assertEquals(5,NavigationGuidance.advanceStepIndex(steps,4,1850.0))
+    }
+
+    @Test
     fun noisyGpsCannotMoveNavigationProgressBackwards() {
         assertEquals(520.0, NavigationGuidance.monotonicProgress(520.0, 488.0), 0.0)
         assertEquals(545.0, NavigationGuidance.monotonicProgress(520.0, 545.0), 0.0)
