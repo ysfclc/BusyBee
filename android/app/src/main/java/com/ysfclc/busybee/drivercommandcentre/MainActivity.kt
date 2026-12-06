@@ -1858,7 +1858,7 @@ class MainActivity : AppCompatActivity() {
             val instruction=if(stage>0) NavigationGuidance.announcement(distance,next.instruction,stage) else next.instruction
             navigationInstruction?.text=instruction
             navigationStatus?.text=String.format(Locale.US,"NEXT MANOEUVRE · %.0f M · %.1f KM REMAINING",distance.coerceAtLeast(0.0),((route.distanceKm*1000-progress).coerceAtLeast(0.0))/1000.0)
-            updateNavigationTopPrompt(instruction,distance.coerceAtLeast(0.0),next.modifier)
+            updateNavigationTopPrompt(instruction,distance.coerceAtLeast(0.0),if(next.type.contains("roundabout",true))"roundabout" else next.modifier)
             if(stage>0) speak(instruction)
         } else {
             navigationInstruction?.text="Continue along the highlighted route."
@@ -2273,7 +2273,7 @@ class MainActivity : AppCompatActivity() {
                 metersToTurn.coerceAtLeast(0.0),
                 remaining/1000.0
             )
-            updateNavigationTopPrompt(navigationInstruction?.text?.toString()?.ifBlank { next.instruction } ?: next.instruction,metersToTurn.coerceAtLeast(0.0),next.modifier)
+            updateNavigationTopPrompt(navigationInstruction?.text?.toString()?.ifBlank { next.instruction } ?: next.instruction,metersToTurn.coerceAtLeast(0.0),if(next.type.contains("roundabout",true))"roundabout" else next.modifier)
         } else {
             navigationInstruction?.text="Continue along the highlighted route."
             navigationStatus?.text=String.format(Locale.US,"%.1f KM REMAINING · ESTIMATES EXCLUDE LIVE TRAFFIC",remaining/1000.0)
@@ -2283,6 +2283,8 @@ class MainActivity : AppCompatActivity() {
         val distanceFromRoute=RoutePlanner.distanceToRouteMeters(current,route.points)
         if(distanceFromRoute>75.0) offRouteReadings++ else offRouteReadings=0
         val now=System.currentTimeMillis()
+        if(rerouteInProgress) updateNavigationTopPrompt("Recalculating your route",null,null)
+
         if(offRouteReadings>=3 && !rerouteInProgress && now-lastRerouteAt>20000L) {
             rerouteInProgress=true
             lastRerouteAt=now
