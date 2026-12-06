@@ -2171,7 +2171,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun fetchRoadEvents(lat:Double,lon:Double,routePoints:List<LatLng> = emptyList()):List<RoadEvent> {
         val centres=RoadIntelligencePolicy.queryCentres(routePoints,LatLng(lat,lon))
-        val q=RoadIntelligencePolicy.overpassQuery(centres)
+        val queryRadius=if(routePoints.size>1)RoadIntelligencePolicy.ROUTE_QUERY_RADIUS_METERS else RoadIntelligencePolicy.MAP_QUERY_RADIUS_METERS
+        val q=RoadIntelligencePolicy.overpassQuery(centres,queryRadius)
         val endpoints=listOf("https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter")
         var last:Exception?=null
         for(endpoint in endpoints){
