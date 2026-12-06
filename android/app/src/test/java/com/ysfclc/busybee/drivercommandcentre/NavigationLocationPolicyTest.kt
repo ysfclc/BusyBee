@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavigationLocationPolicyTest {
-    private val now = 1_800_000_000_000L
+    private val now = 1_800_000L
 
     private fun fix(
         latitude: Double = 50.0647,
@@ -16,7 +16,7 @@ class NavigationLocationPolicyTest {
     ) = NavigationLocationSample(
         latitude = latitude,
         longitude = longitude,
-        fixTimeMillis = now - secondsAgo * 1_000L,
+        fixElapsedRealtimeMs = now - secondsAgo * 1_000L,
         accuracyMeters = accuracy,
         speedMetersPerSecond = speed
     )
@@ -27,7 +27,7 @@ class NavigationLocationPolicyTest {
             NavigationLocationPolicy.shouldAccept(
                 previous = null,
                 candidate = fix(secondsAgo = 1L, accuracy = 8.0),
-                nowMillis = now,
+                nowElapsedRealtimeMs = now,
                 navigationMode = true
             )
         )
@@ -39,7 +39,7 @@ class NavigationLocationPolicyTest {
             NavigationLocationPolicy.shouldAccept(
                 previous = null,
                 candidate = fix(secondsAgo = 16L),
-                nowMillis = now,
+                nowElapsedRealtimeMs = now,
                 navigationMode = true
             )
         )
