@@ -10,6 +10,7 @@ import java.util.Locale
 internal object RoadIntelligencePolicy {
     const val MAX_ROUTE_QUERY_CENTRES = 8
     const val ROUTE_QUERY_RADIUS_METERS = 2200
+    const val MAP_QUERY_RADIUS_METERS = 6500
 
     fun queryCentres(routePoints: List<LatLng>, fallback: LatLng): List<LatLng> {
         if (routePoints.isEmpty()) return listOf(fallback)
@@ -32,12 +33,13 @@ internal object RoadIntelligencePolicy {
         }.distinctBy { coordinateKey(it) }
     }
 
-    fun overpassQuery(centres: List<LatLng>): String {
+    fun overpassQuery(centres: List<LatLng>, radiusMeters: Int = ROUTE_QUERY_RADIUS_METERS): String {
+        require(radiusMeters > 0) { "Query radius must be positive" }
         require(centres.isNotEmpty()) { "At least one road-data query centre is required" }
         val statements = centres.flatMap { point ->
             val lat = String.format(Locale.US, "%.6f", point.latitude)
             val lon = String.format(Locale.US, "%.6f", point.longitude)
-            val around = "(around:$ROUTE_QUERY_RADIUS_METERS,$lat,$lon)"
+            val around = "(around:$radiusMeters,$lat,$lon)"
             listOf(
                 "node$around[\"highway\"=\"construction\"];",
                 "way$around[\"highway\"=\"construction\"];",
