@@ -1229,9 +1229,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun displayRoute(plan:RoutePlan,origin:LatLng,kind:String) {
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
-        setMapWorkspaceExpanded(true)
         mapSearchPanel?.visibility=View.GONE
         stopNavigation("Route ready",announce=false)
+        setMapWorkspaceExpanded(true)
         routePolyline?.let { map?.removeAnnotation(it) }
         routeMarkers.forEach { map?.removeAnnotation(it) };routeMarkers.clear()
         routePolyline=map?.addPolyline(PolylineOptions().addAll(plan.points).color(MINT).width(5f))
