@@ -11,16 +11,22 @@ import java.util.Locale
 class NavigationAlertClassifierTest {
     @Test
     fun classifiesWazePoliceAheadAsAReportWithoutInventingLocation() {
-        val signal = NavigationAlertClassifier.classify(
-            sourceLabel = "Waze",
-            title = "Police reported ahead",
-            body = "Police reported on your route",
-            observedAt = 10_000L
-        )
-        assertNotNull(signal)
-        assertEquals(NavigationAlertKind.POLICE_REPORTED, signal!!.kind)
-        assertTrue(signal.aheadHint)
-        assertTrue(signal.headline.contains("according to Waze"))
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val signal = NavigationAlertClassifier.classify(
+                sourceLabel = "Waze",
+                title = "Police reported ahead",
+                body = "Police reported on your route",
+                observedAt = 10_000L
+            )
+            assertNotNull(signal)
+            assertEquals(NavigationAlertKind.POLICE_REPORTED, signal!!.kind)
+            assertTrue(signal.aheadHint)
+            assertTrue(signal.headline.contains("according to Waze"))
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test
