@@ -1,11 +1,13 @@
 package com.ysfclc.busybee.drivercommandcentre
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.util.Log
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import java.util.concurrent.Executors
 
 /**
  * Read-only observer for explicitly selected ride-driver packages.
@@ -19,6 +21,7 @@ class DriverAppAccessibilityService : AccessibilityService() {
     private val lastReadAtByPackage = mutableMapOf<String,Long>()
     private val lastSnapshotFingerprintByPackage = mutableMapOf<String,String>()
     private val lastSnapshotAtByPackage = mutableMapOf<String,Long>()
+    private val providerEventExecutor = Executors.newSingleThreadExecutor()
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
@@ -57,6 +60,20 @@ class DriverAppAccessibilityService : AccessibilityService() {
             -1L
         }
         if (rowId > 0L) {
+            ProviderScreenEventProjector.project(parsed,rowId,packageName,now)?.let { providerEvent ->
+                providerEventExecutor.execute {
+                    runCatching {
+                        val repository=SqliteProviderEventRepository(DriverMirrorStore(applicationContext))
+                        val result=ProviderEventIngestor(repository).ingest(listOf(providerEvent))
+                        if(result.accepted>0) {
+                            applicationContext.sendBroadcast(
+                                Intent(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED)
+                                    .setPackage(applicationContext.packageName)
+                            )
+                        }
+                    }.onFailure { error -> Log.w(TAG,"Could not ingest scoped provider event",error) }
+                }
+            }
             DriverAlertManager.notifyDriverAppUpdate(
                 applicationContext,
                 platform,
@@ -68,6 +85,11 @@ class DriverAppAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         // There are no gestures or pending actions to cancel.
+    }
+
+    override fun onDestroy() {
+        providerEventExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun collectVisibleText(root: AccessibilityNodeInfo): String {
