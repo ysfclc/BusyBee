@@ -975,7 +975,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateNavigation(location:Location) {
         val route=activeRoute ?: return
         val current=LatLng(location.latitude,location.longitude)
-        val progress=maxOf(lastNavigationProgressMeters,RoutePlanner.progressMeters(current,route.points))
+        val progress=NavigationGuidance.monotonicProgress(lastNavigationProgressMeters,RoutePlanner.progressMeters(current,route.points))
         lastNavigationProgressMeters=progress
         val remaining=(route.distanceKm*1000.0-progress).coerceAtLeast(0.0)
         if(remaining<35.0 || RoutePlanner.distanceMeters(current,route.destination)<35.0) {
@@ -1032,6 +1032,11 @@ class MainActivity : AppCompatActivity() {
                             lastNavigationProgressMeters=RoutePlanner.progressMeters(current,updated.points)
                             navigationStepIndex=updated.steps.indexOfFirst { it.type!="depart" && it.type!="arrive" && it.distanceAlongRouteMeters>=lastNavigationProgressMeters-40.0 }.let { if(it<0) updated.steps.lastIndex else it }
                             navigationAnnouncementStage=0
+                            navigationStatus?.visibility=View.VISIBLE
+                            navigationInstruction?.visibility=View.VISIBLE
+                            startNavigationAction?.visibility=View.GONE
+                            stopNavigationAction?.visibility=View.VISIBLE
+                            routeActions?.visibility=View.VISIBLE
                             navigationStatus?.text="ROUTE UPDATED · CONTINUE"
                             speak("Route updated. ${updated.steps.getOrNull(navigationStepIndex)?.instruction ?: "Continue to destination."}")
                         }
