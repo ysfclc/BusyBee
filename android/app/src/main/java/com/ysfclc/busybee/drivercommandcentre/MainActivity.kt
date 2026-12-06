@@ -1092,7 +1092,7 @@ class MainActivity : AppCompatActivity() {
             val remainingMinutes=kotlin.math.ceil(summary.remainingDurationMinutes).toInt().coerceAtLeast(0)
             String.format(
                 Locale.US,
-                "%s · EST. ARRIVAL %s\\n%.1f KM LEFT · %d MIN · NO LIVE TRAFFIC",
+                "%s · EST. ARRIVAL %s\n%.1f KM LEFT · %d MIN · NO LIVE TRAFFIC",
                 gpsLabel,arrival,remainingKm,remainingMinutes
             )
         }
@@ -1818,6 +1818,9 @@ class MainActivity : AppCompatActivity() {
             try {
                 val updated=RoutePlanner.planThroughCoordinates(origin,remaining)
                 uiCallbacks.post {
+                    addStopMode=false
+                    routeDestinationInput?.setText("")
+                    routeDestinationInput?.hint="Search a place or destination"
                     displayRoute(updated,origin,"UPDATED ROUTE")
                     if(resumeNavigation) startNavigation()
                     Toast.makeText(this,"Stop removed from your BusyBee route",Toast.LENGTH_SHORT).show()
@@ -2060,7 +2063,6 @@ class MainActivity : AppCompatActivity() {
         navigationStepIndex=NavigationGuidance.initialStepIndex(route.steps,progress)
         startLocationUpdates()
         updateNavigationCamera(fix)
-        updateNavigationTripSummary(gpsLive=true)
         val next=route.steps.getOrNull(navigationStepIndex)?.takeIf { it.type!="depart" && it.type!="arrive" }
         if(next!=null) {
             val distance=next.distanceAlongRouteMeters-progress
@@ -2076,6 +2078,7 @@ class MainActivity : AppCompatActivity() {
             navigationStatus?.text=String.format(Locale.US,"NAVIGATION ACTIVE · %.1f KM REMAINING",((route.distanceKm*1000-progress).coerceAtLeast(0.0))/1000.0)
             updateNavigationTopPrompt("Continue along the highlighted route.",null,null)
         }
+        updateNavigationTripSummary(gpsLive=true)
     }
 
     private fun stopNavigation(message:String,announce:Boolean=true) {
@@ -2196,7 +2199,7 @@ class MainActivity : AppCompatActivity() {
             )) {
             if(navigating) {
                 mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
-                navigationStatus?.text="GPS SEARCHING · HOLDING LAST POSITION\\nETA PAUSED UNTIL A NEW FIX"
+                navigationStatus?.text="GPS SEARCHING · HOLDING LAST POSITION\nETA PAUSED UNTIL A NEW FIX"
                 navigationStatus?.setTextColor(palette.warning)
                 navigationStatus?.visibility=View.VISIBLE
             }
@@ -2511,7 +2514,6 @@ class MainActivity : AppCompatActivity() {
         }
         val remaining=(route.distanceKm*1000.0-progress).coerceAtLeast(0.0)
         routeSummary?.text=route.destinationName
-        updateNavigationTripSummary(gpsLive=true)
         if(remaining<35.0 || RoutePlanner.distanceMeters(current,route.destination)<35.0) {
             stopNavigation("You have arrived",announce=false)
             speak("You have arrived at your destination.")
@@ -2586,6 +2588,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        updateNavigationTripSummary(gpsLive=true)
     }
     private fun openExternalNavigation() {
         val route=activeRoute
@@ -2733,7 +2736,7 @@ class MainActivity : AppCompatActivity() {
                 SystemClock.elapsedRealtime()-it.fixElapsedRealtimeMs>10_000L
             }!=false) {
             mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
-            navigationStatus?.text="GPS SEARCHING · HOLDING LAST POSITION\\nETA PAUSED UNTIL A NEW FIX"
+            navigationStatus?.text="GPS SEARCHING · HOLDING LAST POSITION\nETA PAUSED UNTIL A NEW FIX"
             navigationStatus?.setTextColor(palette.warning)
             navigationStatus?.visibility=View.VISIBLE
         }
