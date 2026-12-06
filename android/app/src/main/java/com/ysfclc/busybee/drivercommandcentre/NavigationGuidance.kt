@@ -6,6 +6,11 @@ package com.ysfclc.busybee.drivercommandcentre
  * advancing through every nearby instruction at once.
  */
 internal object NavigationGuidance {
+    fun monotonicProgress(previousMeters: Double, candidateMeters: Double): Double {
+        require(previousMeters.isFinite() && candidateMeters.isFinite())
+        return maxOf(previousMeters.coerceAtLeast(0.0), candidateMeters.coerceAtLeast(0.0))
+    }
+
     fun nextAnnouncementStage(distanceMeters: Double, currentStage: Int): Int {
         require(distanceMeters.isFinite())
         require(currentStage in 0..3)
