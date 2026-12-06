@@ -94,9 +94,9 @@ class DriverAppAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         providerEventExecutor.shutdown()
-        runCatching { providerEventExecutor.awaitTermination(1500L,TimeUnit.MILLISECONDS) }
-        if(captureStoreLazy.isInitialized()) runCatching { captureStore.close() }
-        if(mirrorStoreLazy.isInitialized()) runCatching { mirrorStore.close() }
+        val drained=runCatching { providerEventExecutor.awaitTermination(1500L,TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        if(drained && captureStoreLazy.isInitialized()) runCatching { captureStore.close() }
+        if(drained && mirrorStoreLazy.isInitialized()) runCatching { mirrorStore.close() }
         super.onDestroy()
     }
 
