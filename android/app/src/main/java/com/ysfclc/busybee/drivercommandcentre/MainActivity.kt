@@ -1857,7 +1857,7 @@ class MainActivity : AppCompatActivity() {
             val instruction=if(stage>0) NavigationGuidance.announcement(distance,next.instruction,stage) else next.instruction
             navigationInstruction?.text=instruction
             navigationStatus?.text=String.format(Locale.US,"NEXT MANOEUVRE · %.0f M · %.1f KM REMAINING",distance.coerceAtLeast(0.0),((route.distanceKm*1000-progress).coerceAtLeast(0.0))/1000.0)
-            updateNavigationTopPrompt(instruction,distance,next.modifier)
+            updateNavigationTopPrompt(instruction,distance.coerceAtLeast(0.0),next.modifier)
             if(stage>0) speak(instruction)
         } else {
             navigationInstruction?.text="Continue along the highlighted route."
@@ -2271,7 +2271,7 @@ class MainActivity : AppCompatActivity() {
                 metersToTurn.coerceAtLeast(0.0),
                 remaining/1000.0
             )
-            updateNavigationTopPrompt(navigationInstruction?.text?.toString()?.ifBlank { next.instruction } ?: next.instruction,metersToTurn,next.modifier)
+            updateNavigationTopPrompt(navigationInstruction?.text?.toString()?.ifBlank { next.instruction } ?: next.instruction,metersToTurn.coerceAtLeast(0.0),next.modifier)
         } else {
             navigationInstruction?.text="Continue along the highlighted route."
             navigationStatus?.text=String.format(Locale.US,"%.1f KM REMAINING · ESTIMATES EXCLUDE LIVE TRAFFIC",remaining/1000.0)
