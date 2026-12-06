@@ -12,11 +12,22 @@ class RoadIntelligencePolicyTest {
         assertEquals(listOf(centre), RoadIntelligencePolicy.queryCentres(emptyList(), centre))
     }
 
-    @Test fun routeLookupSamplesAtMostFiveCentresAndKeepsRouteEndpoints() {
+    @Test fun routeLookupSamplesAtMostEightCentresAndKeepsRouteEndpoints() {
         val points = (0..100).map { LatLng(50.0 + it * 0.001, 19.0 + it * 0.001) }
         val centres = RoadIntelligencePolicy.queryCentres(points, LatLng(0.0, 0.0))
-        assertEquals(5, centres.size)
+        assertEquals(8, centres.size)
         assertEquals(points.first(), centres.first())
+        assertEquals(points.last(), centres.last())
+    }
+
+    @Test fun routeSamplingUsesDistanceRatherThanUnevenGeometryVertexDensity() {
+        val points = (0..100).map { index ->
+            if (index <= 90) LatLng(50.0 + index * 0.00001, 19.0)
+            else LatLng(50.0009 + (index - 90) * 0.01, 19.0)
+        }
+        val centres = RoadIntelligencePolicy.queryCentres(points, LatLng(0.0, 0.0))
+        assertEquals(8, centres.size)
+        assertTrue(centres[1].latitude > points[90].latitude)
         assertEquals(points.last(), centres.last())
     }
 
@@ -31,7 +42,7 @@ class RoadIntelligencePolicyTest {
 
     @Test fun overpassQueryLooksForConstructionAndHazardsAroundEachCentre() {
         val query = RoadIntelligencePolicy.overpassQuery(listOf(LatLng(50.0614, 19.9366)))
-        assertTrue(query.contains("node(around:1200,50.061400,19.936600)[\"highway\"=\"construction\"]"))
+        assertTrue(query.contains("node(around:1800,50.061400,19.936600)[\"highway\"=\"construction\"]"))
         assertTrue(query.contains("way(around:1200,50.061400,19.936600)[\"hazard\"]"))
         assertTrue(query.endsWith("out meta center tags;"))
     }
