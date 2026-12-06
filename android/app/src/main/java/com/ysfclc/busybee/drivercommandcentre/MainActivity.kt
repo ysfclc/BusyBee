@@ -1729,9 +1729,7 @@ class MainActivity : AppCompatActivity() {
         navigationAnnouncementStage=0
         val progress=RoutePlanner.progressMeters(LatLng(fix.latitude,fix.longitude),route.points)
         lastNavigationProgressMeters=progress
-        navigationStepIndex=route.steps.indexOfFirst {
-            it.type!="depart" && it.type!="arrive" && it.distanceAlongRouteMeters >= progress-40.0
-        }.let { if(it<0) route.steps.lastIndex else it }
+        navigationStepIndex=NavigationGuidance.initialStepIndex(route.steps,progress)
         startLocationUpdates()
         updateNavigationCamera(fix)
         val next=route.steps.getOrNull(navigationStepIndex)?.takeIf { it.type!="depart" && it.type!="arrive" }
@@ -2059,14 +2057,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        var next=route.steps.getOrNull(navigationStepIndex)?.takeIf { it.type!="depart" && it.type!="arrive" }
-        var advancedStep=false
-        while(next!=null && next.distanceAlongRouteMeters-progress <= -40.0) {
-            navigationStepIndex++
-            navigationAnnouncementStage=0
-            advancedStep=true
-            next=route.steps.getOrNull(navigationStepIndex)?.takeIf { it.type!="depart" && it.type!="arrive" }
-        }
+        val nextStepIndex=NavigationGuidance.advanceStepIndex(route.steps,navigationStepIndex,progress)
+        val advancedStep=nextStepIndex!=navigationStepIndex
+        if(advancedStep) navigationAnnouncementStage=0
+        navigationStepIndex=nextStepIndex
+        val next=route.steps.getOrNull(navigationStepIndex)?.takeIf { it.type!="depart" && it.type!="arrive" }
         if(next!=null) {
             val metersToTurn=next.distanceAlongRouteMeters-progress
             if(advancedStep) navigationInstruction?.text=next.instruction
@@ -2098,7 +2093,10 @@ class MainActivity : AppCompatActivity() {
             speak("You are off the route. Recalculating.")
             worker.execute {
                 try {
-                    val destinations=route.intermediateStops + DestinationCandidate(route.destinationName,route.destination)
+                    val remainingStops=route.intermediateStops.filter {
+                        RoutePlanner.progressMeters(it.location,route.points)>progress+35.0
+                    }
+                    val destinations=remainingStops + DestinationCandidate(route.destinationName,route.destination)
                     val updated=RoutePlanner.planThroughCoordinates(current,destinations)
                     uiCallbacks.post {
                         if(navigating) {
@@ -2106,10 +2104,7 @@ class MainActivity : AppCompatActivity() {
                             navigating=true
                             followLocation=true
                             lastNavigationProgressMeters=RoutePlanner.progressMeters(current,updated.points)
-                            navigationStepIndex=updated.steps.indexOfFirst {
-                                it.type!="depart" && it.type!="arrive" &&
-                                    it.distanceAlongRouteMeters>=lastNavigationProgressMeters-40.0
-                            }.let { if(it<0) updated.steps.lastIndex else it }
+                            navigationStepIndex=NavigationGuidance.initialStepIndex(updated.steps,lastNavigationProgressMeters)
                             navigationAnnouncementStage=0
                             navigationStatus?.text="ROUTE UPDATED · CONTINUE"
                             speak("Route updated. ${updated.steps.getOrNull(navigationStepIndex)?.instruction ?: "Continue to destination."}")
