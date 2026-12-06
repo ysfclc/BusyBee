@@ -140,7 +140,7 @@ class DriverCommandStoreDowngradeTest {
         val current = store!!
         val item = current.items().single()
 
-        assertEquals(3, current.readableDatabase.version)
+        assertEquals(4, current.readableDatabase.version)
         assertEquals("insurance", item.kind)
         assertEquals("Renew policy", item.title)
         assertEquals("Existing record", item.details)
