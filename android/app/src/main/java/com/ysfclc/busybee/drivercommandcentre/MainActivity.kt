@@ -1107,6 +1107,8 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(dp(68),dp(36)))
         searchHeader.addView(action("Close",false){
             mapSearchPanel?.visibility=View.GONE
+            addStopMode=false
+            routeDestinationInput?.hint="Search a place or destination"
         },LinearLayout.LayoutParams(dp(58),dp(36)))
         searchPanel.addView(searchHeader)
         val resultsScroll=ScrollView(this).apply {
@@ -2136,7 +2138,7 @@ class MainActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW,uri))
         } catch(_:Exception) {
-            Toast.makeText(this,"Google Maps is not installed. BusyBee's in-app route remains available.",Toast.LENGTH_LONG).show()
+            Toast.makeText(this,"No navigation app could open this route. BusyBee's in-app route remains available.",Toast.LENGTH_LONG).show()
         }
     }
 
