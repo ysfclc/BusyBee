@@ -96,15 +96,23 @@ class DriverCommandStoreDowngradeTest {
                passenger_rating,captured_at,source,raw,status)
                VALUES('uber','A','B',40,0,2,8,20,NULL,1700000000000,'legacy','', 'pending')"""
         )
+        legacy.execSQL(
+            """INSERT INTO offers(platform,pickup,destination,fare,bonus,pickup_km,trip_km,duration_min,
+               passenger_rating,captured_at,source,raw,status)
+               VALUES('bolt','C','D',25,0,1,6,18,NULL,1700000001000,'manual','', 'pending')"""
+        )
         legacy.version = 3
         legacy.close()
 
         store = DriverCommandStore(context)
-        val offer = store!!.offers().single()
+        val offers = store!!.offers()
+        assertEquals(2, offers.size)
         assertEquals(4, store!!.readableDatabase.version)
-        assertEquals("uber", offer.platform)
-        assertEquals(40.0, offer.fare, 0.0)
-        assertTrue(offer.currency == null)
+        val captured = offers.single { it.platform == "uber" }
+        val manual = offers.single { it.platform == "bolt" }
+        assertEquals(40.0, captured.fare, 0.0)
+        assertTrue(captured.currency == null)
+        assertEquals("PLN", manual.currency)
     }
 
     @Test
