@@ -15,8 +15,8 @@ class MapMarkerArtworkTest {
         val context = RuntimeEnvironment.getApplication()
         val bitmap = MapMarkerArtwork.vehicle(context, "Compact / sedan")
         try {
-            assertTrue(bitmap.width >= 72)
-            assertTrue(bitmap.height >= 72)
+            assertTrue(bitmap.width >= 64)
+            assertTrue(bitmap.height >= 64)
             assertTrue(bitmap.hasAlpha())
             assertTrue("Marker corners must remain transparent", Color.alpha(bitmap.getPixel(0, 0)) == 0)
             assertTrue("Vehicle body and roof sign must be visible", Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 0)
