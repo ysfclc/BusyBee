@@ -1641,7 +1641,9 @@ class MainActivity : AppCompatActivity() {
                             displayRoute(updated,current,"REROUTED")
                             navigating=true
                             setNavigationChrome(true)
+                            navigationInstruction?.visibility=View.VISIBLE
                             followLocation=true
+                            startLocationUpdates()
                             navigationStepIndex=updated.steps.indexOfFirst { it.type!="depart" && it.type!="arrive" }.let { if(it<0) updated.steps.lastIndex else it }
                             navigationAnnouncementStage=0
                             navigationStatus?.text="ROUTE UPDATED · CONTINUE"
