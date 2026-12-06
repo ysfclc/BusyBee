@@ -1637,7 +1637,7 @@ class MainActivity : AppCompatActivity() {
                 remaining/1000.0
             )
         } else {
-            navigationInstruction?.text="Continue along the highlighted route."
+            setNavigationInstruction("Continue along the highlighted route.")
             navigationStatus?.text=String.format(Locale.US,"%.1f KM REMAINING · ESTIMATES EXCLUDE LIVE TRAFFIC",remaining/1000.0)
         }
 
