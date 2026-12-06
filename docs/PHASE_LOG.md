@@ -418,3 +418,17 @@ Next verification:
 - Added Robolectric tests for multi-leg route geometry/manoeuvre ordering and saved-place codec validation/capacity.
 - Verification remains pending CI; no physical-device install or route-following test is claimed.
 - Detailed record: [Multi-stop Drive and Saved Places](MULTI_STOP_DRIVE_INCREMENT_2026-12-06.md).
+
+
+## 2026-12-06 — Route-aware mapped road intelligence
+
+**Status:** implementation submitted for CI validation; physical-device/source acceptance pending.
+
+- Replaced map-centre-only Overpass lookup during active journeys with up to eight distance-balanced query centres along the planned route, each querying a 2.2 km radius for mapped construction and hazard objects.
+- Retained map-centre lookup when no route is active.
+- Automatically refreshes mapped observations when a route is planned or recalculated.
+- Shows geometric distance from each mapped event to the planned route and prioritises nearer-route markers.
+- Requests OSM metadata and displays the element's last-edit timestamp when returned; this is explicitly not represented as a live observation timestamp.
+- Source honesty retained: sampled coverage can have gaps on long routes; this is not live traffic, a confirmed closure, or a route-avoidance system. Weather remains a separate map-centre lookup.
+- Added policy tests for fallback, endpoint-preserving distance-balanced sampling, Overpass query construction and route-distance labels.
+- Detailed record: [Route-aware Road Intelligence](ROUTE_AWARE_ROAD_INTELLIGENCE_2026-12-06.md).

@@ -1698,6 +1698,8 @@ class MainActivity : AppCompatActivity() {
         mapStatus?.text="● ROUTE READY"
         val bounds=org.maplibre.android.geometry.LatLngBounds.Builder().includes(plan.points).build()
         map?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds,dp(48)),650)
+        // Re-query mapped observations using the newly planned route geometry.
+        refreshRoadIntelligence()
     }
 
     private fun startNavigation() {
@@ -2143,22 +2145,34 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val center=map?.cameraPosition?.target?:KRAKOW
-        mapStatus?.text="● SOURCES UPDATING";mapSummary?.text="Checking mapped road events and live weather…"
+        val routePoints=activeRoute?.points.orEmpty().toList()
+        mapStatus?.text="● SOURCES UPDATING"
+        mapSummary?.text=if(routePoints.size>1)"Checking mapped road observations along your planned route…" else "Checking mapped road events and weather…"
         worker.execute {
             var events:List<RoadEvent> = emptyList();var roadError:String?=null
-            try{events=fetchRoadEvents(center.latitude,center.longitude)}catch(e:Exception){roadError=e.message}
+            try{events=fetchRoadEvents(center.latitude,center.longitude,routePoints)}catch(e:Exception){roadError=e.message}
             val weather=try{fetchWeather(center.latitude,center.longitude)}catch(e:Exception){"Weather source unavailable"}
             uiCallbacks.post {
                 roadEvents=events;weatherSummary=weather;weatherText?.text=weather;renderRoadEvents()
-                mapStatus?.text=if(roadError==null)"● ROAD FEED UPDATED" else "● PARTIAL SOURCE COVERAGE"
+                mapStatus?.text=when {
+                    roadError!=null -> "● PARTIAL SOURCE COVERAGE"
+                    routePoints.size>1 -> "● ROUTE SAMPLES UPDATED"
+                    else -> "● ROAD FEED UPDATED"
+                }
                 updateMapSummary()
-                Toast.makeText(this,if(roadError==null)"Road intelligence refreshed" else "Some road sources are unavailable",Toast.LENGTH_SHORT).show()
+                Toast.makeText(this,when {
+                    roadError!=null -> "Some road sources are unavailable"
+                    routePoints.size>1 -> "Mapped observations refreshed at sampled points along your route"
+                    else -> "Road intelligence refreshed"
+                },Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    private fun fetchRoadEvents(lat:Double,lon:Double):List<RoadEvent> {
-        val q="[out:json][timeout:25];(node(around:6500,"+lat+","+lon+")[\"highway\"=\"construction\"];way(around:6500,"+lat+","+lon+")[\"highway\"=\"construction\"];node(around:6500,"+lat+","+lon+")[\"construction\"];way(around:6500,"+lat+","+lon+")[\"construction\"];node(around:6500,"+lat+","+lon+")[\"hazard\"];way(around:6500,"+lat+","+lon+")[\"hazard\"];);out center tags;"
+    private fun fetchRoadEvents(lat:Double,lon:Double,routePoints:List<LatLng> = emptyList()):List<RoadEvent> {
+        val centres=RoadIntelligencePolicy.queryCentres(routePoints,LatLng(lat,lon))
+        val queryRadius=if(routePoints.size>1)RoadIntelligencePolicy.ROUTE_QUERY_RADIUS_METERS else RoadIntelligencePolicy.MAP_QUERY_RADIUS_METERS
+        val q=RoadIntelligencePolicy.overpassQuery(centres,queryRadius)
         val endpoints=listOf("https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter")
         var last:Exception?=null
         for(endpoint in endpoints){
@@ -2179,7 +2193,13 @@ class MainActivity : AppCompatActivity() {
                     if(!a.isFinite()||!b.isFinite())continue
                     val cat=if(tags.has("hazard"))"Hazards" else "Roadworks"
                     val name=tags.optString("name").takeIf{it.isNotBlank()}?:tags.optString("construction").takeIf{it.isNotBlank()}?:cat
-                    val detail=listOf(tags.optString("description"),tags.optString("access"),"OpenStreetMap observation").filter{it.isNotBlank()}.joinToString(" · ")
+                    val osmEdited=el.optString("timestamp").takeIf{it.isNotBlank() && it!="null"}
+                    val detail=listOf(
+                        tags.optString("description"),
+                        tags.optString("access"),
+                        "OpenStreetMap mapped observation",
+                        osmEdited?.let{"OSM last edited $it"}
+                    ).filter{!it.isNullOrBlank()}.joinToString(" · ")
                     out.add(RoadEvent(name,cat,LatLng(a,b),detail))
                 }
                 return out.distinctBy{"%.5f:%.5f".format(Locale.US,it.point.latitude,it.point.longitude)}
@@ -2207,11 +2227,17 @@ class MainActivity : AppCompatActivity() {
         val factory=IconFactory.getInstance(this)
         val night=daylightPhase==DaylightPhase.NIGHT
         val eventIconCache=mutableMapOf<MapEventMarkerKind,Icon>()
-        roadEvents.filter{selectedLayers.contains(it.category)}.forEach{e->
-            val kind=MapIconPolicy.eventKind(e.category)
-            val icon=eventIconCache.getOrPut(kind){factory.fromBitmap(MapIconArtwork.roadEvent(this,e.category,night))}
-            active.addMarker(MarkerOptions().position(e.point).title(e.title).snippet(e.category+" · "+e.detail+" · OSM").icon(icon))?.let{eventMarkers.add(it)}
-        }
+        val routePoints=activeRoute?.points.orEmpty()
+        roadEvents.filter{selectedLayers.contains(it.category)}
+            .sortedByDescending{RoadIntelligencePolicy.routeDistanceMeters(it.point,routePoints)?:Double.MAX_VALUE}
+            .forEach{e->
+                val kind=MapIconPolicy.eventKind(e.category)
+                val icon=eventIconCache.getOrPut(kind){factory.fromBitmap(MapIconArtwork.roadEvent(this,e.category,night))}
+                val routeDistance=RoadIntelligencePolicy.routeDistanceMeters(e.point,routePoints)
+                val routeContext=routeDistance?.let{" · "+RoadIntelligencePolicy.routeDistanceLabel(it)}.orEmpty()
+                val routeTitle=if(routeDistance!=null && routeDistance<=1000.0)"NEAR ROUTE · "+e.title else e.title
+                active.addMarker(MarkerOptions().position(e.point).title(routeTitle).snippet(e.category+routeContext+" · "+e.detail+" · OpenStreetMap").icon(icon))?.let{eventMarkers.add(it)}
+            }
         reportMarkers.forEach{active.removeAnnotation(it)};reportMarkers.clear()
         if(selectedLayers.contains("Driver reports")) {
             val reportIcon=factory.fromBitmap(MapIconArtwork.driverReport(this,night))
@@ -2981,7 +3007,7 @@ class MainActivity : AppCompatActivity() {
         val active=card()
         active.addView(label("ACTIVE MAP & DEVICE SOURCES",10f,MINT,true))
         sourceRow(active,"Map · OpenFreeMap / OpenStreetMap","Vector road network, names, land use and building geometry · current ${daylightPhase.name.lowercase()} style","ACTIVE BASE MAP · ${daylightPhase.name}")
-        sourceRow(active,"Mapped road observations · Overpass","On-demand OpenStreetMap-tagged construction and hazard objects · not live traffic speed","ON-DEMAND · NOT TRAFFIC SPEED")
+        sourceRow(active,"Mapped road observations · Overpass","On-demand OpenStreetMap construction and hazard observations around the map centre or sampled active-route points · OSM edit time shown when returned · not live traffic speed","ON-DEMAND · NOT TRAFFIC SPEED")
         sourceRow(active,"Weather · Open-Meteo","On-demand current weather context near the map centre · not a road-incident feed","ON-DEMAND · WEATHER ONLY")
         sourceRow(active,"Driver location · Android GPS","Location, speed and bearing used for the driver marker and foreground navigation",if(locationGranted)"PERMISSION GRANTED" else "PERMISSION REQUIRED")
         sourceRow(active,"Driver apps · read-only live listener","Uber Driver and Bolt Driver visible UI text-change events, filtered by package · explicit Android Accessibility opt-in",if(isDriverAppLiveListenerEnabled())"ENABLED BY YOU" else "AVAILABLE · USER OPT-IN")
