@@ -103,6 +103,8 @@ A notification without coordinates is never rendered as a map pin. A source aler
 - Kept search results and route selection inside BusyBee.
 - Added a more detailed top-down taxi marker with category proportions and camera-compensated GPS heading.
 - Added Robolectric rendering checks for transparent marker bounds, category-specific silhouettes and rotation.
+- Connected Apps now defaults every app source off, provides Pause All, per-app saved-data deletion, and WhatsApp group controls in the same manager.
+- Added per-source notification deletion tests.
 - Preserved truthful labels for notification-based road alerts and no-coordinate cases.
 
 ## Remaining acceptance work
