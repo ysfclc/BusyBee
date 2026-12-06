@@ -750,10 +750,10 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(2),dp(8),dp(2),dp(8))
             }
             val details=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-            details.addView(label(name,11f,WHITE,true))
-            details.addView(label(description,8f,MUTED,false).apply { setPadding(0,dp(2),0,0) })
+            details.addView(label(name,11f,palette.primaryText,true))
+            details.addView(label(description,8f,palette.mutedText,false).apply { setPadding(0,dp(2),0,0) })
             row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-            row.addView(action(if(enabled)"ON" else "OFF",enabled) {
+            row.addView(action(if(enabled)"On" else "Off",enabled) {
                 if(selectedLayers.contains(name)) selectedLayers.remove(name) else selectedLayers.add(name)
                 persistMapLayerPreferences()
                 refreshMapQuickLayerChips()
@@ -765,7 +765,7 @@ class MainActivity : AppCompatActivity() {
             results.addView(row)
             results.addView(divider())
         }
-        results.addView(label("Map data remains limited to the sources described in Sources. A visible layer is not a promise of live traffic coverage.",8f,MUTED,false)
+        results.addView(label("Map data remains limited to the sources described in Sources. A visible layer is not a promise of live traffic coverage.",8f,palette.mutedText,false)
             .apply { setPadding(0,dp(8),0,dp(5)) })
     }
 
@@ -948,7 +948,7 @@ class MainActivity : AppCompatActivity() {
         }
         quickFilters.addView(quickFilterRow)
         frame.addView(quickFilters,FrameLayout.LayoutParams(-1,dp(46),Gravity.TOP).apply {
-            setMargins(dp(12),dp(88),dp(12),0)
+            setMargins(dp(12),dp(98),dp(12),0)
         })
 
         val searchPanel=LinearLayout(this).apply {
@@ -964,7 +964,7 @@ class MainActivity : AppCompatActivity() {
         }
         mapSearchTitle=label("PLACES NEAR YOU",10f,MINT,true)
         searchHeader.addView(mapSearchTitle,LinearLayout.LayoutParams(0,-2,1f))
-        searchHeader.addView(action("CLOSE",false){
+        searchHeader.addView(action("Close",false){
             mapSearchPanel?.visibility=View.GONE
         },LinearLayout.LayoutParams(dp(68),dp(36)))
         searchPanel.addView(searchHeader)
@@ -979,7 +979,7 @@ class MainActivity : AppCompatActivity() {
             .apply { setPadding(0,dp(8),0,0) })
         mapSearchPanel=searchPanel
         frame.addView(searchPanel,FrameLayout.LayoutParams(-1,dp(340),Gravity.TOP).apply {
-            setMargins(dp(12),dp(142),dp(12),0)
+            setMargins(dp(12),dp(154),dp(12),0)
         })
 
         val controls=LinearLayout(this).apply {
@@ -1115,9 +1115,9 @@ class MainActivity : AppCompatActivity() {
                     setPadding(0,0,0,dp(4))
                 }
                 addView(weatherText)
-                addView(action("MANAGE CONNECTED APPS",false){showTab("SOURCES")},
+                addView(action("Manage connected apps",false){showTab("SOURCES")},
                     LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
-                addView(action("MAP LAYERS & FILTERS",false){showMapLayersDialog()},
+                addView(action("Map layers & filters",false){showMapLayersDialog()},
                     LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
             })
         }
@@ -1128,10 +1128,10 @@ class MainActivity : AppCompatActivity() {
             gravity=Gravity.CENTER_VERTICAL
             visibility=View.GONE
         }
-        val startAction=action("START NAVIGATION",true){startNavigation()}.apply {
+        val startAction=action("Start navigation",true){startNavigation()}.apply {
             layoutParams=LinearLayout.LayoutParams(0,dp(46),1f)
         }
-        val stopAction=action("STOP",false){stopNavigation("Navigation stopped",announce=false)}.apply {
+        val stopAction=action("Stop",false){stopNavigation("Navigation stopped",announce=false)}.apply {
             layoutParams=LinearLayout.LayoutParams(0,dp(46),1f)
             visibility=View.GONE
         }
@@ -1139,7 +1139,7 @@ class MainActivity : AppCompatActivity() {
         stopNavigationAction=stopAction
         routeActions?.addView(startAction)
         routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
-        routeActions?.addView(action("OPEN MAPS",false){openExternalNavigation()},
+        routeActions?.addView(action("Open Maps",false){openExternalNavigation()},
             LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
         bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(5) })
         mapBottomChrome=bottom
@@ -1219,7 +1219,7 @@ class MainActivity : AppCompatActivity() {
         mapSearchPanel?.visibility=View.VISIBLE
         mapSearchTitle?.text=title
         mapSearchResults?.removeAllViews()
-        mapSearchResults?.addView(label(detail,11f,WHITE,false).apply {
+        mapSearchResults?.addView(label(detail,11f,palette.primaryText,false).apply {
             setPadding(dp(3),dp(15),dp(3),dp(15))
         })
     }
@@ -1239,14 +1239,14 @@ class MainActivity : AppCompatActivity() {
             val placeName=candidate.displayName.substringBefore(",").trim().ifBlank { candidate.displayName }
             val address=candidate.displayName.removePrefix(placeName).trim().trimStart(',')
             val distanceKm=RoutePlanner.distanceMeters(origin,candidate.location)/1000.0
-            details.addView(label(placeName,12f,WHITE,true))
+            details.addView(label(placeName,12f,palette.primaryText,true))
             details.addView(label(
                 (address.ifBlank { "OpenStreetMap place result" }) +
                     String.format(Locale.US," · %.1f km away",distanceKm),
                 8f,MUTED,false
             ).apply { setPadding(0,dp(3),0,0);maxLines=2 })
             row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-            row.addView(action("ROUTE",true) {
+            row.addView(action("Route",true) {
                 calculateRouteOptions(candidate,origin)
             },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(7) })
             results.addView(row)
@@ -1285,13 +1285,13 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(3),dp(10),dp(3),dp(10))
             }
             val title=if(index==0)"FASTEST" else "ALTERNATIVE " + index
-            row.addView(label(title,10f,MINT,true))
+            row.addView(label(title,10f,palette.accent,true))
             row.addView(label(
                 String.format(Locale.US,"%.1f km  ·  %.0f min",plan.distanceKm,plan.durationMinutes),
-                14f,WHITE,true
+                14f,palette.primaryText,true
             ).apply { setPadding(0,dp(3),0,dp(2)) })
-            row.addView(label("ROUTE ESTIMATE · NO LIVE TRAFFIC DATA",8f,AMBER,true))
-            row.addView(action("USE THIS ROUTE",true) {
+            row.addView(label("ROUTE ESTIMATE · NO LIVE TRAFFIC DATA",8f,palette.warning,true))
+            row.addView(action("Use this route",true) {
                 mapSearchPanel?.visibility=View.GONE
                 displayRoute(plan,origin,title)
             },LinearLayout.LayoutParams(-1,dp(38)).apply { topMargin=dp(7) })
@@ -2621,7 +2621,7 @@ class MainActivity : AppCompatActivity() {
         ) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }, LinearLayout.LayoutParams(-1, dp(38)))
-        box.addView(action("PAUSE ALL APP SOURCES", false) {
+        box.addView(action("Pause all apps", false) {
             installed.forEach { app ->
                 ConnectedAppStore.setNotificationCaptureEnabled(this, app.packageName, false)
                 if (ConnectedAppStore.supportsLiveTextObservation(app.packageName)) {
@@ -2683,7 +2683,7 @@ class MainActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
                 list.addView(row)
                 if (!ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
-                    list.addView(action("CLEAR SAVED SOURCE DATA", false) {
+                    list.addView(action("Clear saved data", false) {
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle("Clear " + app.label + " data?")
                             .setMessage("Delete saved notification evidence and visible-UI observations attributed to " + app.label + "? This does not delete reviewed offers or your other driver records.")
@@ -2743,11 +2743,11 @@ class MainActivity : AppCompatActivity() {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                         }
-                        groupActions.addView(action("PAUSE ALL", false) {
+                        groupActions.addView(action("Pause all", false) {
                             groups.filter { it.trackingEnabled }.forEach { commands.setWhatsAppGroupTracking(it.id, false) }
                             showTab("SOURCES")
                         }, LinearLayout.LayoutParams(0, dp(34), 1f))
-                        groupActions.addView(action("CLEAR DATA", false) {
+                        groupActions.addView(action("Clear data", false) {
                             AlertDialog.Builder(this@MainActivity)
                                 .setTitle("Clear WhatsApp group data?")
                                 .setMessage("Delete all discovered groups and saved message previews for this WhatsApp app? This cannot be undone.")
@@ -2772,11 +2772,11 @@ class MainActivity : AppCompatActivity() {
                                 7f, if (group.trackingEnabled) MINT else MUTED, false
                             ).apply { setPadding(0, dp(2), 0, 0); maxLines = 1 })
                             groupRow.addView(groupInfo, LinearLayout.LayoutParams(0, -2, 1f))
-                            groupRow.addView(action(if (group.trackingEnabled) "PAUSE" else "TRACK", group.trackingEnabled) {
+                            groupRow.addView(action(if (group.trackingEnabled) "Pause" else "Track", group.trackingEnabled) {
                                 commands.setWhatsAppGroupTracking(group.id, !group.trackingEnabled)
                                 showTab("SOURCES")
                             }, LinearLayout.LayoutParams(dp(72), dp(32)))
-                            groupRow.addView(action("VIEW", false) {
+                            groupRow.addView(action("View", false) {
                                 openWhatsAppGroup(group)
                             }, LinearLayout.LayoutParams(dp(58), dp(32)).apply { marginStart = dp(4) })
                             groupPanel.addView(groupRow)
