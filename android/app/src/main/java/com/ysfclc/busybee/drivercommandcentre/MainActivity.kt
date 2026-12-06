@@ -146,9 +146,6 @@ class MainActivity : AppCompatActivity() {
             navigationGpsWatchdogHandler.postDelayed(this,2_000L)
         }
     }
-    private val navigationGpsWatchdogStarter=Runnable {
-        navigationGpsWatchdogHandler.post(navigationGpsWatchdog)
-    }
     private val appearanceTick=object:Runnable {
         override fun run() {
             updateTimeBasedAppearance()
