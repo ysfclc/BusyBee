@@ -380,8 +380,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateMapChromePalette() {
-        mapTopChrome?.background=rounded(palette.overlay,18)
-        mapBottomChrome?.background=rounded(palette.overlay,18)
+        mapTopChrome?.background=rounded(palette.overlay,26)
+        mapBottomChrome?.background=rounded(palette.overlay,27)
         mapDestinationField?.apply {
             setTextColor(WHITE)
             setHintTextColor(MUTED)
@@ -794,10 +794,12 @@ class MainActivity : AppCompatActivity() {
     private fun setMapWorkspaceExpanded(expanded:Boolean) {
         mapWorkspaceExpanded=expanded
         mapWorkspaceExtra?.visibility=if(expanded)View.VISIBLE else View.GONE
-        mapBottomChrome?.layoutParams=mapBottomChrome?.layoutParams?.apply {
-            height=dp(if(expanded)330 else 184)
+        mapBottomChrome?.let { sheet ->
+            sheet.layoutParams=sheet.layoutParams.apply {
+                height=dp(if(expanded)330 else 184)
+            }
+            sheet.requestLayout()
         }
-        mapBottomChrome?.requestLayout()
     }
 
     private fun buildMapScreen():View {
@@ -1227,6 +1229,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun displayRoute(plan:RoutePlan,origin:LatLng,kind:String) {
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
+        setMapWorkspaceExpanded(true)
         mapSearchPanel?.visibility=View.GONE
         stopNavigation("Route ready",announce=false)
         routePolyline?.let { map?.removeAnnotation(it) }
@@ -1256,6 +1259,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startNavigation() {
+        setMapWorkspaceExpanded(false)
         val route=activeRoute
         if(route==null) {
             Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show()
