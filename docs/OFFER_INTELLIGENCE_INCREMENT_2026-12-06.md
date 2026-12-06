@@ -7,7 +7,7 @@
 ## Driver experience
 
 - Drive shows a compact, map-native offer pulse only while pending offers exist.
-- The pulse identifies the current highest-ranked comparable offer and opens Work for full comparison.
+- The pulse identifies the highest-ranked stored comparable offer and opens Work for full comparison.
 - Work Inbox adds a best-current-match panel and a short ranked comparison of other comparable offers.
 - Every pending offer remains visible below the comparison, including offers that cannot currently be ranked.
 - Existing saved decision rules (vehicle cost/km, minimum net/hour, maximum pickup distance, optional passenger rating) are reused. The ranking is not duplicated with a second ruleset.
