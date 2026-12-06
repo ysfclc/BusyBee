@@ -599,10 +599,10 @@ class MainActivity : AppCompatActivity() {
         routePolyline?.let { active.removeAnnotation(it) }
         val casingColor=RouteVisualPolicy.casingColor(daylightPhase)
         routeCasingPolyline=active.addPolyline(
-            PolylineOptions().addAll(points).color(casingColor).width(RouteVisualPolicy.CASING_WIDTH_DP)
+            PolylineOptions().addAll(points).color(casingColor).width(RouteVisualPolicy.CASING_WIDTH)
         )
         routePolyline=active.addPolyline(
-            PolylineOptions().addAll(points).color(MINT).width(RouteVisualPolicy.ROUTE_WIDTH_DP)
+            PolylineOptions().addAll(points).color(MINT).width(RouteVisualPolicy.ROUTE_WIDTH)
         )
     }
 
