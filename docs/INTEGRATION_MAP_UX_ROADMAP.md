@@ -18,6 +18,20 @@ The current feature branch now changes the primary integration model from repeat
 - Day, dusk and night palettes use the sun's elevation at the last permitted location. If location is unavailable, local clock is used until a fix arrives. The map switches between OpenFreeMap Liberty, Fiord and Dark styles while preserving camera/route state. The daylight native palette uses tinted green/stone surfaces rather than pure-white panels.
 - The Sources workspace reports actual permissions and connection status rather than describing an unenabled capability as connected.
 
+## Navigation workspace rebuild — 2026-12-06
+
+The latest map iteration addresses the interaction and motion defects in the previous screen rather than treating another palette change as a navigation redesign:
+
+- The Drive map now occupies the full app content area: the global header and bottom tab bar are hidden while the map is active. The map menu remains the entry point to other workspaces.
+- Navigation mode is a distinct layout state. Search and POI filter chrome collapse; a dedicated top maneuver banner shows a direction-specific glyph and spoken instruction, while the bottom dock retains destination progress, source alerts and stop/open-navigation actions.
+- The vehicle marker is a larger directional puck and its position is interpolated between GPS fixes instead of teleporting to each new coordinate. The interpolation is cancelled with the Activity lifecycle and map-style teardown.
+- Navigation camera motion is speed-adaptive: look-ahead distance and zoom change with vehicle speed, bearing smoothing becomes more responsive at road speed, and camera animation duration follows the GPS update interval.
+- GPS navigation updates request a 1-second cadence with no minimum-distance gate. The listener prefers one provider rather than competing GPS/network callbacks, ignores poor-accuracy GPS fixes during navigation, and re-registers when navigation starts/stops.
+- Route geometry now uses a three-pass glow/casing/core treatment instead of a single thin annotation line. Route geometry remains OSM/OSRM-derived and has no live traffic overlay.
+- The destination search action uses a dedicated search icon rather than a text-only GO button.
+
+**Verification boundary:** unit tests cover speed-dependent camera behavior, interpolation, route projection and existing map policies. CI and signed APK assembly must pass before this iteration is called release-ready. The Redmi target-device visual test is still required; map camera smoothness depends on actual GPS hardware, fix quality, display refresh and MapLibre tile performance.
+
 ## Map usability correction — 2026-11-14
 
 The draft branch now contains the following corrective implementation:
