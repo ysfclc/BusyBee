@@ -114,7 +114,7 @@ internal object ProviderScreenEventProjector {
                 if (!observation.pickup.isNullOrBlank()) add("pickup")
                 if (!observation.dropoff.isNullOrBlank()) add("destination")
                 if (classifiedTripDistance(observation) != null) add("distanceKm")
-                if (observation.durationMinutes != null) add("durationMinutes")
+                if (observation.durationMinutes?.let { it.isFinite() && it >= 0.0 } == true) add("durationMinutes")
                 if (observation.detectedAmount?.let { it.isFinite() && it >= 0.0 } == true) add("gross")
             }
             else -> setOf("screenType")
