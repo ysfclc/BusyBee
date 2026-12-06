@@ -55,4 +55,16 @@ class CrashDiagnosticsTest {
         assertTrue(report.contains("No uncaught JVM exception was captured"))
         assertTrue(report.contains("RECENT APP EVENTS"))
     }
+    @Test
+    fun startupFailureCanBeCopiedWithoutExceptionMessage() {
+        CrashDiagnostics.recordStartupFailure(context, IllegalStateException("private destination text"))
+
+        val report = CrashDiagnostics.snapshot(context)
+
+        assertTrue(report.contains("IllegalStateException"))
+        assertTrue(report.contains("CrashDiagnosticsTest"))
+        assertTrue(report.contains("STACK FRAMES"))
+        assertFalse(report.contains("private destination text"))
+    }
 }
+
