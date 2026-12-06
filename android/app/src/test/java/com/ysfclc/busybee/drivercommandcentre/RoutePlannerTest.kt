@@ -82,6 +82,37 @@ class RoutePlannerTest {
         assertEquals(total / 2.0, progress, 1.0)
     }
 
+
+    @Test fun multiLegRouteResponseKeepsAllWaypointLegsInOneOrderedGeometry() {
+        val json = """{
+          "code":"Ok",
+          "routes":[{
+            "distance":3000,"duration":600,
+            "geometry":{"coordinates":[[19.90,50.00],[19.91,50.01],[19.92,50.02]]},
+            "legs":[
+              {"steps":[
+                {"distance":700,"duration":120,"name":"First Road","maneuver":{"type":"depart","location":[19.90,50.00]}},
+                {"distance":800,"duration":180,"name":"Stop Road","maneuver":{"type":"turn","modifier":"right","location":[19.91,50.01]}}
+              ]},
+              {"steps":[
+                {"distance":900,"duration":180,"name":"Second Road","maneuver":{"type":"depart","location":[19.91,50.01]}},
+                {"distance":600,"duration":120,"name":"Final Road","maneuver":{"type":"arrive","location":[19.92,50.02]}}
+              ]}
+            ]
+          }]
+        }"""
+        val destination=LatLng(50.02,19.92)
+        val route=RoutePlanner.parseRouteResponse(json,destination,"Final destination").first()
+        assertEquals(3,route.points.size)
+        assertEquals(4,route.steps.size)
+        assertEquals("Final destination",route.destinationName)
+        assertEquals(3.0,route.distanceKm,0.001)
+        assertEquals(10.0,route.durationMinutes,0.001)
+        assertTrue(route.steps[1].distanceAlongRouteMeters>0.0)
+        assertTrue(route.steps[2].distanceAlongRouteMeters>=route.steps[1].distanceAlongRouteMeters)
+        assertTrue(RoutePlanner.distanceToRouteMeters(LatLng(50.01,19.91),route.points)<1.0)
+    }
+
     @Test fun alternativeRankingKeepsFastestDistinctRoutes() {
         val destination = LatLng(50.1, 19.9)
         val points = listOf(LatLng(50.0, 19.8), destination)
