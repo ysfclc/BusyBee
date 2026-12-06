@@ -85,7 +85,7 @@ object ProviderJourneyStateReducer {
 
     fun statusLabel(event: ProviderEvent, isFresh: Boolean): String {
         val status = when (event.type) {
-            ProviderEventType.OFFER -> "OFFER OBSERVED"
+            ProviderEventType.OFFER -> "OFFER OBSERVED · NOT RANKED"
             ProviderEventType.OFFER_ACCEPTED -> "RIDE ACCEPTED · TRIP NOT YET OBSERVED"
             ProviderEventType.OFFER_REJECTED -> "OFFER REJECTED"
             ProviderEventType.OFFER_EXPIRED -> "OFFER EXPIRED"
