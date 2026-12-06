@@ -120,7 +120,11 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - PR #49 merged as `86e2b1c678dcbcb7bfb6fe3ef3a291126083ef5a`.
 - The read-only Provider Bridge projection now keeps latest offer and trip evidence lanes separate for each supported provider, prioritises a fresh observed active trip in Drive, and surfaces source/freshness/completeness in Work.
 - Accepted does not imply started; two lanes are not correlated without a shared explicit provider ID.
-- The PR validation run [#830](https://github.com/ysfclc/BusyBee/actions/runs/47712574500) passed. Main release build #831 is pending verification.
+- Signed APK: [BusyBee build-831](https://github.com/ysfclc/BusyBee/releases/tag/build-831).
+- APK SHA-256: `2ce15cce763a7f7cfc98c0088a9e641024638c3a50991366393eda1d87ccf54b`.
+- Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #831](https://github.com/ysfclc/BusyBee/actions/runs/47713139605).
+- The read-only Provider Bridge projection keeps offer and trip evidence lanes separate for each supported provider, prioritises a fresh observed active trip in Drive, and surfaces source/freshness/completeness in Work. Accepted does not imply started; separate events are not linked without explicit provider identity.
+- Physical-device provider refresh and stale/fresh presentation checks remain pending.
 
 ## Current increment
 
