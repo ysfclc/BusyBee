@@ -1638,8 +1638,14 @@ class MainActivity : AppCompatActivity() {
             showMapSearchMessage("SEARCH FOR A PLACE","Enter a business name, address or destination.")
             return
         }
-        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
-        val origin=map?.cameraPosition?.target ?: fix?.let { LatLng(it.latitude,it.longitude) }
+        val fix=usableLastLocation(navigationMode=navigating || addStopMode)
+        if(addStopMode && fix==null) {
+            showMapSearchMessage("WAITING FOR GPS","A fresh vehicle position is required to search for a route stop.")
+            requestLocation()
+            return
+        }
+        val origin=if(addStopMode) fix?.let { LatLng(it.latitude,it.longitude) }
+            else map?.cameraPosition?.target ?: fix?.let { LatLng(it.latitude,it.longitude) }
         if(origin==null) {
             showMapSearchMessage("MAP POSITION UNAVAILABLE","Wait for the map to load, then search again.")
             return
@@ -1803,7 +1809,7 @@ class MainActivity : AppCompatActivity() {
     private fun removeRouteStop(stop:DestinationCandidate) {
         val resumeNavigation=navigating
         val route=activeRoute ?: return
-        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val fix=usableLastLocation(navigationMode=true)
         val origin=fix?.let { LatLng(it.latitude,it.longitude) }
         if(origin==null) {
             showMapSearchMessage("WAITING FOR GPS","A fresh GPS fix is needed to update the route.")
@@ -1836,7 +1842,7 @@ class MainActivity : AppCompatActivity() {
     private fun addRouteStop(candidate:DestinationCandidate) {
         val resumeNavigation=navigating
         val route=activeRoute ?: return
-        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val fix=usableLastLocation(navigationMode=true)
         val origin=fix?.let { LatLng(it.latitude,it.longitude) }
         if(origin==null) {
             showMapSearchMessage("WAITING FOR GPS","A fresh GPS fix is needed to update the route.")
@@ -2574,7 +2580,17 @@ class MainActivity : AppCompatActivity() {
                             lastNavigationProgressMeters=RoutePlanner.progressMeters(current,updated.points)
                             navigationStepIndex=NavigationGuidance.initialStepIndex(updated.steps,lastNavigationProgressMeters)
                             navigationAnnouncementStage=0
-                            navigationStatus?.text="ROUTE UPDATED · CONTINUE"
+                            setNavigationPresentation(true)
+                            setMapWorkspaceExpanded(false)
+                            startLocationUpdates()
+                            val nextStep=updated.steps.getOrNull(navigationStepIndex)
+                            updateNavigationTopPrompt(
+                                nextStep?.instruction ?: "Continue along the highlighted route.",
+                                nextStep?.let { (it.distanceAlongRouteMeters-lastNavigationProgressMeters).coerceAtLeast(0.0) },
+                                nextStep?.modifier
+                            )
+                            updateNavigationTripSummary(gpsLive=true)
+                            navigationStatus?.text="GPS LIVE · ROUTE UPDATED"
                             speak("Route updated. ${updated.steps.getOrNull(navigationStepIndex)?.instruction ?: "Continue to destination."}")
                         }
                         rerouteInProgress=false
@@ -2720,6 +2736,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun usableLastLocation(navigationMode:Boolean=navigating):Location? =
+        lastLocation?.takeIf {
+            NavigationLocationPolicy.shouldAccept(
+                previous=null,
+                candidate=it.toNavigationLocationSample(),
+                nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+                navigationMode=navigationMode
+            )
+        }
 
     private fun acceptLocation(location:Location):Boolean {
         val candidate=location.toNavigationLocationSample()
