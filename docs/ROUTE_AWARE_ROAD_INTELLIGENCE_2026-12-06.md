@@ -1,6 +1,11 @@
 # Route-aware Road Intelligence — 2026-12-06
 
-**Status:** implementation submitted for CI validation. Physical-device and live-source acceptance are pending.
+**Status:** merged in PR #43; signed release build-814 published. Physical-device and live-source acceptance are pending.
+
+- PR validation: [workflow run #813](https://github.com/ysfclc/BusyBee/actions/runs/47687169151), successful.
+- Merge commit: `8c28d7438d5ec9d04afd4acd79a77f394924b61c`.
+- APK: [BusyBee build-814](https://github.com/ysfclc/BusyBee/releases/tag/build-814).
+- APK SHA-256: `6c816bcf21f02e6d2ba2ca9d3bfa14be1a4aaa9397d8e5f7a6a175c3b63af393`.
 
 ## Driver outcome
 
