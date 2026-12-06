@@ -984,9 +984,9 @@ class MainActivity : AppCompatActivity() {
         side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"My location",true){
             followLocation=true
             val fix=lastLocation?.takeIf {
-            System.currentTimeMillis()-it.time in 0..120000L &&
-                (it.provider!=LocationManager.GPS_PROVIDER || !it.hasAccuracy() || it.accuracy<=45f)
-        }
+                System.currentTimeMillis()-it.time in 0..120000L &&
+                    (it.provider!=LocationManager.GPS_PROVIDER || !it.hasAccuracy() || it.accuracy<=45f)
+            }
             if(fix!=null) updateDriverLocation(fix) else requestLocation()
         },LinearLayout.LayoutParams(dp(46),dp(46)))
         side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road issue",false){
@@ -1260,9 +1260,12 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show()
             return
         }
-        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val fix=lastLocation?.takeIf {
+            System.currentTimeMillis()-it.time in 0..120000L &&
+                (it.provider!=LocationManager.GPS_PROVIDER || !it.hasAccuracy() || it.accuracy<=45f)
+        }
         if(fix==null) {
-            Toast.makeText(this,"Waiting for a fresh GPS fix. Keep BusyBee open until your position appears.",Toast.LENGTH_LONG).show()
+            Toast.makeText(this,"Waiting for a fresh, accurate GPS fix. Keep BusyBee open until your position appears.",Toast.LENGTH_LONG).show()
             requestLocation()
             return
         }
