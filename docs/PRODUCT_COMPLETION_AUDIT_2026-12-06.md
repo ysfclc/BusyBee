@@ -44,6 +44,7 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - [ ] Verify FreeNow package identity from the installed app/catalogue before adding any hard-coded package mapping.
 - [ ] Add source capability reporting per provider: official API, notification, foreground accessibility observation, import or manual input. Never label partial capture as a verified connection.
 - [x] Project exact-package, package-scoped Uber/Bolt accessibility observations into the durable provider event ledger with source method, evidence fingerprint and missing-field completeness. Ambiguous trip screens remain observations; incomplete offers remain unranked.
+- [x] Derive per-provider accepted/active/completed/cancelled state from explicit lifecycle events, mark stale evidence and surface conflicts instead of choosing between multiple providers. This is BusyBee-only focus; external apps remain running.
 - [ ] Improve event lifecycle correlation for offers, accepted rides, active trips, completion and cancellation using durable IDs/evidence where available.
 - [ ] Build simultaneous offer comparison only from fresh, comparable, source-labelled offers; expose unknown currency, stale evidence and missing fields.
 - [ ] Investigate a safe competing-app workflow. Android public APIs do not grant BusyBee arbitrary force-stop authority; do not promise automatic pausing until a supported, policy-compliant mechanism is proven. Provide explicit user-confirmed handoff/fallback where automation is unavailable.
@@ -98,4 +99,4 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 
 ## Current increment
 
-This increment connects package-scoped Uber/Bolt accessibility observations to the durable Provider Bridge event ledger. The map can surface a recent observed offer, but explicitly labels it as a UI observation and does not rank it while pickup/trip distance is unresolved. Explicit lifecycle phrases can produce accepted/started/completed/cancelled events; ambiguous screens remain observations. FreeNow, official provider APIs, a unified active-trip reducer and actual competing-app pause remain unimplemented.
+This increment derives an explicit per-provider trip state from the Provider Bridge ledger. Accepted rides remain distinct from active trips; completion/cancellation releases focus; stale evidence is not presented as current; multiple providers produce a conflict instead of an automatic choice. The map prioritises this state over offer cards and explicitly says competing apps remain running. This is not a full provider lifecycle or app-pause implementation.
