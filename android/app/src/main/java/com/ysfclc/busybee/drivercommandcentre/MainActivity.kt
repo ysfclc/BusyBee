@@ -559,10 +559,11 @@ class MainActivity : AppCompatActivity() {
         navigating=false
         redrawActiveRoute()
         setMapWorkspaceExpanded(true)
+        val remainingKm=((session.route.distanceKm*1000.0-session.progressMeters).coerceAtLeast(0.0))/1000.0
         routeSummary?.text=when(session.phase) {
-            DriveSessionPhase.INTERRUPTED -> "NAVIGATION PAUSED · ${session.route.destinationName} · confirm resume"
+            DriveSessionPhase.INTERRUPTED -> String.format(Locale.US,"NAVIGATION PAUSED · %.1f km remaining · %s · confirm resume",remainingKm,session.route.destinationName)
             DriveSessionPhase.ARRIVED -> "ARRIVED · ${session.route.destinationName}"
-            else -> "ROUTE RESTORED · ${session.route.destinationName} · ${session.route.distanceKm.toInt()} km"
+            else -> String.format(Locale.US,"ROUTE RESTORED · %d stop(s) · %.1f km · %s",session.route.intermediateStops.size,session.route.distanceKm,session.route.destinationName)
         }
         routeSummary?.visibility=View.VISIBLE
         routeActions?.visibility=if(session.phase==DriveSessionPhase.ARRIVED) View.GONE else View.VISIBLE
