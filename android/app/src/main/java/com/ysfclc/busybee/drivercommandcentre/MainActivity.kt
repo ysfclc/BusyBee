@@ -1698,6 +1698,8 @@ class MainActivity : AppCompatActivity() {
         mapStatus?.text="● ROUTE READY"
         val bounds=org.maplibre.android.geometry.LatLngBounds.Builder().includes(plan.points).build()
         map?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds,dp(48)),650)
+        // Re-query mapped observations using the newly planned route geometry.
+        refreshRoadIntelligence()
     }
 
     private fun startNavigation() {
@@ -2154,13 +2156,13 @@ class MainActivity : AppCompatActivity() {
                 roadEvents=events;weatherSummary=weather;weatherText?.text=weather;renderRoadEvents()
                 mapStatus?.text=when {
                     roadError!=null -> "● PARTIAL SOURCE COVERAGE"
-                    routePoints.size>1 -> "● ROUTE CORRIDOR UPDATED"
+                    routePoints.size>1 -> "● ROUTE SAMPLES UPDATED"
                     else -> "● ROAD FEED UPDATED"
                 }
                 updateMapSummary()
                 Toast.makeText(this,when {
                     roadError!=null -> "Some road sources are unavailable"
-                    routePoints.size>1 -> "Mapped road observations refreshed along your route"
+                    routePoints.size>1 -> "Mapped observations refreshed at sampled points along your route"
                     else -> "Road intelligence refreshed"
                 },Toast.LENGTH_SHORT).show()
             }
