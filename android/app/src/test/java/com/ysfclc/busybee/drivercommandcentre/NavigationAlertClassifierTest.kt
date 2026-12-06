@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class NavigationAlertClassifierTest {
     @Test
@@ -36,6 +37,30 @@ class NavigationAlertClassifierTest {
         assertNull(NavigationAlertClassifier.classify("Waze", "Navigation started", "Drive safely", 10L))
         assertNull(NavigationAlertClassifier.classify("Waze", "Police station nearby", "", 10L))
         assertNull(NavigationAlertClassifier.classify("Google Maps", "", "", 10L))
+    }
+
+    @Test
+    fun recognisesPolishRoadReportsAndKeepsTheAheadHint() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("pl-PL"))
+            val police = NavigationAlertClassifier.classify(
+                "Waze", "Policja zgłoszona przed tobą", "", 100L
+            )
+            val camera = NavigationAlertClassifier.classify(
+                "Waze", "", "Fotoradar przed nami", 101L
+            )
+            val crash = NavigationAlertClassifier.classify(
+                "Mapy Google", "Wypadek na drodze", "", 102L
+            )
+            assertEquals(NavigationAlertKind.POLICE_REPORTED, police?.kind)
+            assertTrue(police?.aheadHint == true)
+            assertTrue(police?.headline?.contains("Policja zgłoszona") == true)
+            assertEquals(NavigationAlertKind.SPEED_CAMERA_REPORTED, camera?.kind)
+            assertEquals(NavigationAlertKind.CRASH_REPORTED, crash?.kind)
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test
