@@ -164,7 +164,16 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
         } else if (!hasColumn(db, "offers", "currency")) {
             db.execSQL("ALTER TABLE offers ADD COLUMN currency TEXT")
         }
+        backfillExplicitPlnOfferCurrency(db)
     }
+
+    private fun backfillExplicitPlnOfferCurrency(db: SQLiteDatabase) {
+        // Older manual/review entry fields were explicitly labelled Fare (PLN).
+        // Only those known acquisition paths can be safely backfilled; app captures
+        // and imported evidence remain unknown rather than receiving an inferred currency.
+        db.execSQL("UPDATE offers SET currency='PLN' WHERE currency IS NULL AND source IN ('manual','notification-review')")
+    }
+
     private fun ensureMinimumSchema(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS offers(
             id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
@@ -172,6 +181,7 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
             duration_min REAL NOT NULL, passenger_rating REAL, captured_at INTEGER NOT NULL,
             source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL, currency TEXT)""")
         if (!hasColumn(db, "offers", "currency")) db.execSQL("ALTER TABLE offers ADD COLUMN currency TEXT")
+        backfillExplicitPlnOfferCurrency(db)
         db.execSQL("CREATE INDEX IF NOT EXISTS offers_status_time ON offers(status,captured_at DESC)")
         db.execSQL("""CREATE TABLE IF NOT EXISTS notices(
             id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT NOT NULL UNIQUE, platform TEXT NOT NULL,
