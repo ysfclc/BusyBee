@@ -8,7 +8,7 @@ package com.ysfclc.busybee.drivercommandcentre
 internal object NavigationCockpitLayoutPolicy {
     fun bottomSheetHeightDp(navigating: Boolean, expanded: Boolean): Int = when {
         expanded -> 378
-        navigating -> 210
+        navigating -> 224
         else -> 232
     }
 
@@ -19,6 +19,8 @@ internal object NavigationCockpitLayoutPolicy {
         !navigating || editingStop
 
     fun mapPlacesVisible(navigating: Boolean): Boolean = !navigating
+
+    fun alertSummaryMaxLines(navigating: Boolean): Int = if (navigating) 1 else 3
 
     fun actionReportBottomMarginDp(navigating: Boolean, expanded: Boolean): Int = when {
         expanded -> 410
