@@ -189,6 +189,7 @@ class LegacyProviderActivityProjector(
     private fun providerId(platform: String): ProviderId = when {
         platform.contains("uber", ignoreCase = true) -> ProviderId.UBER
         platform.contains("bolt", ignoreCase = true) -> ProviderId.BOLT
+        platform.contains("freenow", ignoreCase = true) -> ProviderId.FREENOW
         else -> ProviderId.OTHER
     }
 
