@@ -206,6 +206,48 @@ internal object NavigationCameraMath {
         return (currentDegrees + delta * weight + 360.0) % 360.0
     }
 
+    fun interpolate(from: LatLng, to: LatLng, fraction: Double): LatLng {
+        require(fraction.isFinite())
+        val t = fraction.coerceIn(0.0, 1.0)
+        return LatLng(
+            from.latitude + (to.latitude - from.latitude) * t,
+            from.longitude + (to.longitude - from.longitude) * t
+        )
+    }
+
+    fun bearingSmoothingWeight(speedMetersPerSecond: Float): Double {
+        require(speedMetersPerSecond.isFinite() && speedMetersPerSecond >= 0f)
+        return when {
+            speedMetersPerSecond >= 15f -> 0.62
+            speedMetersPerSecond >= 5f -> 0.48
+            else -> 0.36
+        }
+    }
+
+    fun lookAheadMeters(speedMetersPerSecond: Float): Double {
+        require(speedMetersPerSecond.isFinite() && speedMetersPerSecond >= 0f)
+        return when {
+            speedMetersPerSecond >= 25f -> 105.0
+            speedMetersPerSecond >= 17f -> 82.0
+            speedMetersPerSecond >= 9f -> 62.0
+            speedMetersPerSecond >= 3f -> 42.0
+            else -> 28.0
+        }
+    }
+
+    fun navigationZoom(speedMetersPerSecond: Float): Double {
+        require(speedMetersPerSecond.isFinite() && speedMetersPerSecond >= 0f)
+        return when {
+            speedMetersPerSecond >= 25f -> 16.8
+            speedMetersPerSecond >= 17f -> 17.2
+            speedMetersPerSecond >= 9f -> 17.7
+            else -> 18.1
+        }
+    }
+
+    fun cameraAnimationDurationMs(elapsedSinceLastFixMs: Long): Long =
+        (elapsedSinceLastFixMs * 0.88).toLong().coerceIn(420L, 900L)
+
     fun aheadOf(location: LatLng, bearingDegrees: Double, distanceMeters: Double): LatLng {
         require(location.latitude.isFinite() && location.latitude in -90.0..90.0)
         require(location.longitude.isFinite() && location.longitude in -180.0..180.0)
@@ -226,7 +268,6 @@ internal object NavigationCameraMath {
         return LatLng(Math.toDegrees(latitude2), Math.toDegrees(longitude2))
     }
 }
-
 /** Small, legible native marker artwork; the vehicle points to the top of the screen. */
 internal object VehicleMarkerMath {
     fun nextHeading(
