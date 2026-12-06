@@ -314,7 +314,7 @@ internal object MapMarkerArtwork {
         canvas.scale(scale, scale)
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4436E7C1 }
         canvas.drawCircle(29f, 29f, 28f, glow)
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88000000 }
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88000000.toInt() }
         canvas.drawCircle(29f, 29f, 25f, shadow)
         val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF092A31.toInt() }
         canvas.drawCircle(29f, 29f, 23f, halo)
