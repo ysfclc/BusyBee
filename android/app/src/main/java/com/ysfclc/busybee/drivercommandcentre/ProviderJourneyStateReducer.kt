@@ -77,13 +77,14 @@ object ProviderJourneyStateReducer {
      * the most recently received provider lifecycle event, marked stale when needed.
      */
     fun focusEvent(states: Iterable<ProviderActivityState>, nowEpochMs: Long): ProviderEvent? {
+        require(nowEpochMs >= 0L)
         val materialized=states.toList()
         val freshActiveTrip=materialized.asSequence()
             .mapNotNull { it.latestTripEvent }
             .filter { it.type==ProviderEventType.TRIP_STARTED && isFresh(it,nowEpochMs) }
             .maxByOrNull { it.receivedAtEpochMs }
         return freshActiveTrip ?: materialized.asSequence()
-            .flatMap { sequenceOfNotNull(it.latestOfferEvent,it.latestTripEvent) }
+            .flatMap { listOfNotNull(it.latestOfferEvent,it.latestTripEvent).asSequence() }
             .maxByOrNull { it.receivedAtEpochMs }
     }
     /** Freshness is based on when BusyBee received the evidence, not provider UI time. */
