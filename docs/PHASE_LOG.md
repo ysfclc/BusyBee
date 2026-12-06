@@ -399,7 +399,7 @@ Next verification:
 - Added a map-native pending-offer pulse showing the current best comparable offer and a direct route into Work comparison.
 - Work Inbox now presents a transparent best-match and top-offer comparison using the existing saved decision rules.
 - Added explicit offer currency persistence. Only confirmed PLN offers are ranked against the PLN/km vehicle-cost assumption; unknown and foreign currency offers remain visible and unranked.
-- Added non-destructive SQLite v3 → v4 currency migration and downgrade recovery coverage. Existing rows are preserved with unknown currency rather than guessed.
+- Added non-destructive SQLite v3 → v4 currency migration and downgrade recovery coverage. Existing rows are preserved; only historical `manual` and `notification-review` entries are backfilled to PLN because their input form explicitly labelled amounts PLN. Other historical capture/import rows remain unknown.
 - Manual/review offer entry explicitly labels the entered amount as PLN. Captured offer currency remains unknown unless explicitly confirmed by the review flow.
 - No provider automation, accept/decline control, cross-platform pausing, trip mutation or live provider adapter was added.
 
