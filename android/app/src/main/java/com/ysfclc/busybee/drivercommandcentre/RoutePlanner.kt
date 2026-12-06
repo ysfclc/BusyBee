@@ -28,7 +28,8 @@ data class RoutePlan(
     val points: List<LatLng>,
     val distanceKm: Double,
     val durationMinutes: Double,
-    val steps: List<RouteStep> = emptyList()
+    val steps: List<RouteStep> = emptyList(),
+    val intermediateStops: List<DestinationCandidate> = emptyList()
 )
 
 object RoutePlanner {
@@ -67,6 +68,30 @@ object RoutePlanner {
             String.format(Locale.US, "%.6f,%.6f;%.6f,%.6f", origin.longitude, origin.latitude, destination.longitude, destination.latitude) +
             "?overview=full&geometries=geojson&steps=true&alternatives=3"
         return parseRouteResponse(request(routeUrl), destination, destinationName)
+    }
+
+    /**
+     * Build one continuous driving route through ordered personal waypoints.
+     * Waypoints are navigation-only: this does not alter a provider-managed ride.
+     * OSRM returns one geometry and ordered legs, so progress and manoeuvre
+     * distances remain measured against the same end-to-end route.
+     */
+    fun planThroughCoordinates(origin: LatLng, destinations: List<DestinationCandidate>): RoutePlan {
+        require(validCoordinate(origin)) { "Current location is outside valid map coordinates" }
+        require(destinations.isNotEmpty()) { "Add a final destination" }
+        require(destinations.size <= 6) { "A route can contain at most six destinations including stops" }
+        require(destinations.all { validCoordinate(it.location) && it.displayName.isNotBlank() }) {
+            "A stop has invalid location details"
+        }
+        val coordinates = (listOf(origin) + destinations.map { it.location }).joinToString(";") {
+            String.format(Locale.US, "%.6f,%.6f", it.longitude, it.latitude)
+        }
+        val routeUrl = OSRM + coordinates + "?overview=full&geometries=geojson&steps=true&alternatives=0"
+        return parseRouteResponse(
+            request(routeUrl),
+            destinations.last().location,
+            destinations.last().displayName
+        ).first().copy(intermediateStops = destinations.dropLast(1))
     }
 
     internal fun parseDestinationCandidates(json: String): List<DestinationCandidate> {
