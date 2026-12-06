@@ -1065,6 +1065,12 @@ class MainActivity : AppCompatActivity() {
             refreshMapOfferPulse()
         }
         setMapWorkspaceExpanded(mapWorkspaceExpanded)
+        if(activeRoute!=null) {
+            routeActions?.visibility=View.VISIBLE
+            startNavigationAction?.visibility=if(active)View.GONE else View.VISIBLE
+            stopNavigationAction?.visibility=if(active)View.VISIBLE else View.GONE
+            addStopAction?.visibility=View.VISIBLE
+        }
         if(mapStyleState.isReady) renderMapPlaces(force=true)
         mapNearbyBadge?.visibility=if(active)View.GONE else View.VISIBLE
         navigationStatus?.setTextColor(if(active)palette.accent else palette.warning)
@@ -2631,7 +2637,6 @@ class MainActivity : AppCompatActivity() {
                                 nextStep?.modifier
                             )
                             updateNavigationTripSummary(gpsLive=true)
-                            navigationStatus?.text="GPS LIVE · ROUTE UPDATED"
                             speak("Route updated. ${updated.steps.getOrNull(navigationStepIndex)?.instruction ?: "Continue to destination."}")
                         }
                         rerouteInProgress=false
@@ -2640,7 +2645,8 @@ class MainActivity : AppCompatActivity() {
                     uiCallbacks.post {
                         rerouteInProgress=false
                         offRouteReadings=0
-                        navigationStatus?.text="REROUTE FAILED · FOLLOW THE MAP OR STOP"
+                        updateNavigationTopPrompt("Reroute unavailable · follow route",null,null)
+                        updateNavigationTripSummary(gpsLive=true)
                     }
                 }
             }
