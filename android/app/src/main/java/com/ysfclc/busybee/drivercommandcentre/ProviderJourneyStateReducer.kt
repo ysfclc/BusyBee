@@ -17,16 +17,18 @@ data class ProviderActivityState(
             .maxWithOrNull(ProviderJourneyStateReducer.eventOrder)
 
     val providerLabel: String
-        get() = when (provider) {
-            ProviderId.UBER -> "Uber"
-            ProviderId.BOLT -> "Bolt"
-            ProviderId.FREENOW -> "FreeNow"
-            ProviderId.OTHER -> "Other"
-        }
+        get() = ProviderJourneyStateReducer.providerLabel(provider)
 }
 
 object ProviderJourneyStateReducer {
     const val DEFAULT_FRESHNESS_WINDOW_MS = 10 * 60 * 1000L
+
+    fun providerLabel(provider: ProviderId): String = when (provider) {
+        ProviderId.UBER -> "Uber"
+        ProviderId.BOLT -> "Bolt"
+        ProviderId.FREENOW -> "FreeNow"
+        ProviderId.OTHER -> "Other"
+    }
 
     internal val eventOrder = compareBy<ProviderEvent> { it.receivedAtEpochMs }
         .thenBy { it.occurredAtEpochMs ?: Long.MIN_VALUE }
