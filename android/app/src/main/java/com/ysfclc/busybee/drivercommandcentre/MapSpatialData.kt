@@ -247,7 +247,9 @@ internal object VehicleMarkerMath {
     /** Marker artwork faces the viewport; compensate for the map's current camera bearing. */
     fun screenRotation(headingDegrees: Double?, cameraBearingDegrees: Double): Double {
         require(cameraBearingDegrees.isFinite())
-        val heading = headingDegrees ?: 0.0
+        // Without a reliable course, keep the vehicle facing the viewport.
+        // Never invent a northbound heading for a stationary/unknown GPS fix.
+        val heading = headingDegrees ?: cameraBearingDegrees
         require(heading.isFinite())
         val relative = heading - cameraBearingDegrees
         return ((relative % 360.0) + 360.0) % 360.0
@@ -269,7 +271,8 @@ internal object MapMarkerArtwork {
      */
     fun vehicle(context: Context, category: String = "Compact / sedan", rotationDegrees: Float = 0f): Bitmap {
         val logicalSize = 72f
-        val size = (logicalSize * context.resources.displayMetrics.density).toInt().coerceAtLeast(72)
+        val outputSizeDp = 64f
+        val size = (outputSizeDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(64)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.scale(size / logicalSize, size / logicalSize)
