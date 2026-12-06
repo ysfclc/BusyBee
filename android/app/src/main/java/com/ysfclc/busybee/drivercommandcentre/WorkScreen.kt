@@ -85,6 +85,8 @@ fun WorkScreen(
     observations: List<NativeDriverObservation>,
     notices: List<CapturedNotice>,
     history: List<DriverRecord>,
+    rankedOffers: List<RankedOffer> = emptyList(),
+    unrankedCurrencyCount: Int = 0,
     loadError: String? = null,
     onRetry: () -> Unit = {},
     onOpenOffer: (String) -> Unit,
@@ -184,6 +186,15 @@ fun WorkScreen(
                 }
                 WorkListFrame {
                     item { SearchBox(query, { query = it }, "Search offers and captured evidence") }
+                    if (normalizedQuery.isBlank() && pendingOffers.isNotEmpty()) {
+                        item {
+                            OfferComparisonPanel(
+                                rankedOffers = rankedOffers,
+                                unrankedCurrencyCount = unrankedCurrencyCount,
+                                pendingCount = pendingOffers.size
+                            )
+                        }
+                    }
                     if (filteredObservations.isNotEmpty()) {
                         sectionHeading("Needs review", filteredObservations.size)
                         items(filteredObservations, key = { "inbox-observation-${it.id}" }) { observation ->
@@ -477,6 +488,46 @@ private fun ObservationCard(value: NativeDriverObservation, onReview: (NativeDri
 }
 
 @Composable
+private fun OfferComparisonPanel(rankedOffers: List<RankedOffer>, unrankedCurrencyCount: Int, pendingCount: Int) {
+    val colors = LocalBusyBeeColors.current
+    WorkCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("OFFER COMPARISON", style = MaterialTheme.typography.labelLarge, color = colors.accent)
+            Spacer(Modifier.weight(1f))
+            StatusPill("$pendingCount pending", colors.surfaceSunken, colors.textSecondary)
+        }
+        if (rankedOffers.isEmpty()) {
+            Spacer(Modifier.height(BusyBeeSpace.x2))
+            Text("No pending offer currently meets the saved decision rules with a confirmed PLN amount.", style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+        } else {
+            val best = rankedOffers.first()
+            Spacer(Modifier.height(BusyBeeSpace.x2))
+            Text("BEST CURRENT MATCH", style = MaterialTheme.typography.labelMedium, color = colors.success)
+            Text(best.offer.platform, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+            Text(String.format(Locale.ROOT, "%.1f PLN/hour estimate", best.netPerHour), style = MaterialTheme.typography.titleLarge, color = colors.accent)
+            Text(routeLabel(best.offer.pickup, best.offer.destination), style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+            Text("Estimated ${String.format(Locale.ROOT, "%.2f PLN", best.estimatedNet)} after the saved per-km vehicle cost · ${String.format(Locale.ROOT, "%.0f min", best.totalMinutes)} including estimated pickup travel", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            if (rankedOffers.size > 1) {
+                Spacer(Modifier.height(BusyBeeSpace.x2))
+                Text("OTHER COMPARABLE OFFERS", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                rankedOffers.drop(1).take(3).forEachIndexed { index, score ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(top = BusyBeeSpace.x1), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${index + 2}. ${score.offer.platform}", color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.weight(1f))
+                        Text(String.format(Locale.ROOT, "%.1f PLN/h", score.netPerHour), color = colors.textPrimary, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(BusyBeeSpace.x2))
+        Text("Estimate only: uses the saved PLN/km vehicle-cost assumption and 25 km/h pickup estimate. Platform fees, tax, waiting time and unknown adjustments are excluded. This is a comparison aid, not confirmed profit.", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        if (unrankedCurrencyCount > 0) {
+            Text("$unrankedCurrencyCount pending offer(s) have unknown or non-PLN currency and are kept visible below, but are not ranked against PLN vehicle costs.", style = MaterialTheme.typography.labelMedium, color = colors.warning)
+        }
+    }
+}
+
+@Composable
 private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -> Unit) {
     val colors = LocalBusyBeeColors.current
     val age = (System.currentTimeMillis() - value.capturedAt).coerceAtLeast(0L)
@@ -503,7 +554,7 @@ private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -
             }
         }
         Spacer(Modifier.height(BusyBeeSpace.x2))
-        Text("Currency was not stored for this offer · ${String.format(Locale.ROOT, "%.0f min", value.durationMin)} estimated trip", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        Text("${value.currency?.let { "Currency $it" } ?: "Currency not recorded"} · ${String.format(Locale.ROOT, "%.0f min", value.durationMin)} estimated trip", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         Text("Captured ${timeLabel(value.capturedAt)} · age is not an expiry signal", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         EvidenceDisclosure(value.source, value.raw)
         Spacer(Modifier.height(BusyBeeSpace.x3))
