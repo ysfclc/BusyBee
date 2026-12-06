@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     private var mapTopChrome:LinearLayout?=null
     private var mapBottomChrome:LinearLayout?=null
     private var mapWorkspaceExtra:LinearLayout?=null
+    private var mapSourceStatus:TextView?=null
     private var mapFloatingControls:View?=null
     private var mapReportAction:View?=null
     private var mapWorkspaceExpanded=false
@@ -384,20 +385,27 @@ class MainActivity : AppCompatActivity() {
     private fun updateMapChromePalette() {
         mapTopChrome?.background=rounded(palette.overlay,26)
         mapBottomChrome?.background=rounded(palette.overlay,27)
+        mapSearchPanel?.background=rounded(palette.overlay,24)
         mapFloatingControls?.background=rounded(palette.overlay,22)
         mapReportAction?.background=rounded(palette.overlay,18)
+        mapAlertSummary?.apply {
+            setTextColor(palette.warning)
+            background=rounded(palette.secondary,14)
+        }
+        mapSearchTitle?.setTextColor(palette.accent)
+        mapSourceStatus?.setTextColor(palette.mutedText)
         refreshMapQuickLayerChips()
         mapDestinationField?.apply {
-            setTextColor(WHITE)
-            setHintTextColor(MUTED)
-            background=rounded(palette.field,11)
+            setTextColor(palette.primaryText)
+            setHintTextColor(palette.mutedText)
+            background=rounded(palette.field,17)
         }
-        mapStatus?.setTextColor(MINT)
-        weatherText?.setTextColor(MUTED)
-        mapSummary?.setTextColor(MUTED)
-        routeSummary?.setTextColor(MUTED)
-        navigationStatus?.setTextColor(AMBER)
-        navigationInstruction?.setTextColor(WHITE)
+        mapStatus?.setTextColor(palette.accent)
+        weatherText?.setTextColor(palette.mutedText)
+        mapSummary?.setTextColor(palette.mutedText)
+        routeSummary?.setTextColor(palette.primaryText)
+        navigationStatus?.setTextColor(palette.warning)
+        navigationInstruction?.setTextColor(palette.primaryText)
     }
 
     private fun clearMapAnnotations() {
@@ -534,6 +542,7 @@ class MainActivity : AppCompatActivity() {
             b.background=rounded(if(selected)palette.selected else Color.TRANSPARENT,14)
         }
         if(mapSelected) {
+            updateMapSourceStatus()
             screenHost.showMap()
             return
         }
@@ -762,11 +771,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleMapQuickLayerChip(chip:TextView,layer:String,title:String) {
         val selected=selectedLayers.contains(layer)
-        chip.setTextColor(if(selected)WHITE else MUTED)
+        chip.setTextColor(if(selected)palette.primaryText else palette.mutedText)
         chip.background=GradientDrawable().apply {
             setColor(if(selected)palette.selected else palette.overlay)
             cornerRadius=dp(22).toFloat()
-            setStroke(dp(1),if(selected)MINT else palette.stroke)
+            setStroke(dp(1),if(selected)palette.accent else palette.stroke)
         }
         chip.contentDescription=title + " map layer, " + (if(selected)"on" else "off")
     }
@@ -801,16 +810,51 @@ class MainActivity : AppCompatActivity() {
         mapWorkspaceExtra?.visibility=if(expanded)View.VISIBLE else View.GONE
         mapBottomChrome?.let { sheet ->
             sheet.layoutParams=sheet.layoutParams.apply {
-                height=dp(if(expanded)330 else if(navigating)232 else 184)
+                height=dp(if(expanded)330 else if(navigating)256 else 184)
             }
             sheet.requestLayout()
         }
         mapReportAction?.let { report ->
             (report.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                params.bottomMargin=dp(if(expanded)355 else if(navigating)256 else 214)
+                params.bottomMargin=dp(if(expanded)355 else if(navigating)280 else 214)
                 report.layoutParams=params
             }
         }
+        mapFloatingControls?.let { controls ->
+            (controls.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.bottomMargin=dp(if(expanded)120 else 72)
+                controls.layoutParams=params
+            }
+        }
+    }
+
+    private fun updateMapSourceStatus() {
+        val notificationAccess = notificationAccessEnabled()
+        fun notificationState(label: String, packageName: String): String {
+            val enabled = ConnectedAppStore.isNotificationCaptureEnabled(this, packageName)
+            return when {
+                !enabled -> "$label alerts off"
+                !notificationAccess -> "$label selected · Android notification access needed"
+                else -> "$label alerts on"
+            }
+        }
+        val accessibilityEnabled = isDriverAppLiveListenerEnabled()
+        fun uiState(label: String, packageName: String): String {
+            val enabled = ConnectedAppStore.isAccessibilityCaptureEnabled(this, packageName)
+            return when {
+                !enabled -> "$label UI off"
+                !accessibilityEnabled -> "$label UI selected · Android Accessibility permission needed"
+                else -> "$label UI on"
+            }
+        }
+        val states = listOf(
+            notificationState("Waze", "com.waze"),
+            notificationState("Google Maps", "com.google.android.apps.maps"),
+            uiState("Uber", "com.ubercab.driver"),
+            uiState("Bolt", "ee.mtakso.driver"),
+            "Navigation Connect API not configured"
+        )
+        mapSourceStatus?.text = states.joinToString(" · ")
     }
 
     private fun buildMapScreen():View {
@@ -1053,16 +1097,23 @@ class MainActivity : AppCompatActivity() {
             visibility=View.GONE
             setPadding(0,dp(8),0,dp(7))
             addView(divider())
-            addView(label("LIVE CONTEXT",9f,MINT,true).apply { setPadding(0,dp(7),0,dp(5)) })
-            addView(label("Only connected, timestamped sources are shown as live. Nearby place data is map reference data, not live traffic.",9f,MUTED,false).apply {
+            addView(label("LIVE CONTEXT",9f,palette.accent,true).apply { setPadding(0,dp(7),0,dp(5)) })
+            addView(label("Only connected, timestamped sources are shown as live. Nearby place data is map reference data, not live traffic.",9f,palette.mutedText,false).apply {
                 maxLines=3
                 setPadding(0,0,0,dp(7))
             })
-            weatherText=label(weatherSummary,9f,MUTED,false).apply {
+            mapSourceStatus=label("",9f,palette.mutedText,false).apply {
+                maxLines=4
+                setPadding(0,0,0,dp(7))
+            }
+            addView(mapSourceStatus)
+            weatherText=label(weatherSummary,9f,palette.mutedText,false).apply {
                 maxLines=2
                 setPadding(0,0,0,dp(4))
             }
             addView(weatherText)
+            addView(action("MANAGE CONNECTED APPS",false){showTab("SOURCES")},
+                LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
             addView(action("MAP LAYERS & FILTERS",false){showMapLayersDialog()},
                 LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
         }
@@ -1094,6 +1145,8 @@ class MainActivity : AppCompatActivity() {
         frame.addView(bottom,FrameLayout.LayoutParams(-1,dp(184),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(10),0,dp(10),dp(9))
         })
+        updateMapChromePalette()
+        updateMapSourceStatus()
         return frame
     }
 
@@ -2914,6 +2967,7 @@ class MainActivity : AppCompatActivity() {
         CrashDiagnostics.record(this,"lifecycle:onResume")
         super.onResume()
         updateTimeBasedAppearance()
+        updateMapSourceStatus()
         appearanceHandler.removeCallbacks(appearanceTick)
         appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
         mapView.onResume()
