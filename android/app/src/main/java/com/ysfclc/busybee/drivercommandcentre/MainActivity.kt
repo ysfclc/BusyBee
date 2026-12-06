@@ -558,6 +558,8 @@ class MainActivity : AppCompatActivity() {
         lastNavigationProgressMeters=session.progressMeters
         navigating=false
         redrawActiveRoute()
+        val routeBounds=org.maplibre.android.geometry.LatLngBounds.Builder().includes(session.route.points).build()
+        map?.animateCamera(CameraUpdateFactory.newLatLngBounds(routeBounds,dp(56)),650)
         setMapWorkspaceExpanded(true)
         val remainingKm=((session.route.distanceKm*1000.0-session.progressMeters).coerceAtLeast(0.0))/1000.0
         routeSummary?.text=when(session.phase) {
