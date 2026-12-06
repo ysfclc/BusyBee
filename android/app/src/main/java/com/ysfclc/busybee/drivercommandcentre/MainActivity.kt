@@ -1276,6 +1276,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         navigating=true
+        setMapWorkspaceExpanded(false)
         followLocation=true
         navigationStatus?.visibility=View.VISIBLE
         navigationInstruction?.visibility=View.VISIBLE
@@ -1308,6 +1309,7 @@ class MainActivity : AppCompatActivity() {
     private fun stopNavigation(message:String,announce:Boolean=true) {
         val wasNavigating=navigating
         navigating=false
+        setMapWorkspaceExpanded(false)
         followLocation=false
         rerouteInProgress=false
         offRouteReadings=0
