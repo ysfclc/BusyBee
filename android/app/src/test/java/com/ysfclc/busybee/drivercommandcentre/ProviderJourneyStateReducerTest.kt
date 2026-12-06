@@ -74,6 +74,25 @@ class ProviderJourneyStateReducerTest {
     }
 
     @Test
+    fun freshActiveTripKeepsDriveFocusAheadOfANewerUnacceptedOffer() {
+        val states=ProviderJourneyStateReducer.reduce(listOf(
+            event("active-trip",ProviderId.UBER,ProviderEventType.TRIP_STARTED,receivedAt=1500L),
+            event("new-offer",ProviderId.BOLT,ProviderEventType.OFFER,receivedAt=1900L)
+        ),nowEpochMs=2000L)
+
+        assertEquals("active-trip",ProviderJourneyStateReducer.focusEvent(states,2000L)!!.eventId)
+    }
+
+    @Test
+    fun staleActiveTripDoesNotOverrideANewerProviderOffer() {
+        val states=ProviderJourneyStateReducer.reduce(listOf(
+            event("old-trip",ProviderId.UBER,ProviderEventType.TRIP_STARTED,receivedAt=1L),
+            event("new-offer",ProviderId.BOLT,ProviderEventType.OFFER,receivedAt=1900L)
+        ),nowEpochMs=2000L)
+
+        assertEquals("new-offer",ProviderJourneyStateReducer.focusEvent(states,2000L)!!.eventId)
+    }
+    @Test
     fun futureReceivedTimestampIsNotTreatedAsFresh() {
         val future = event("future", ProviderId.UBER, ProviderEventType.OFFER, receivedAt = 1100L)
         assertFalse(ProviderJourneyStateReducer.isFresh(future, nowEpochMs = 1000L))
