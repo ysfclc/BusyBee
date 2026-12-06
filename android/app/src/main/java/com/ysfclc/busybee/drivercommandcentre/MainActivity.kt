@@ -1246,6 +1246,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         navigating=true
+        setNavigationChrome(true)
+        lastNavigationCameraAt=0L
         followLocation=true
         navigationStatus?.visibility=View.VISIBLE
         navigationInstruction?.visibility=View.VISIBLE
@@ -1278,6 +1280,9 @@ class MainActivity : AppCompatActivity() {
     private fun stopNavigation(message:String,announce:Boolean=true) {
         val wasNavigating=navigating
         navigating=false
+        setNavigationChrome(false)
+        navigationInstruction?.visibility=View.GONE
+        lastNavigationCameraAt=0L
         followLocation=false
         rerouteInProgress=false
         offRouteReadings=0
@@ -1579,6 +1584,7 @@ class MainActivity : AppCompatActivity() {
             navigationStatus?.text=String.format(Locale.US,"%.1f KM REMAINING · ESTIMATES EXCLUDE LIVE TRAFFIC",remaining/1000.0)
         }
 
+        routeSummary?.text=String.format(Locale.US,"%s · %.1f km to go · route estimate",route.destinationName.substringBefore(","),remaining/1000.0)
         val distanceFromRoute=RoutePlanner.distanceToRouteMeters(current,route.points)
         if(distanceFromRoute>75.0) offRouteReadings++ else offRouteReadings=0
         val now=System.currentTimeMillis()
@@ -1594,6 +1600,7 @@ class MainActivity : AppCompatActivity() {
                         if(navigating) {
                             displayRoute(updated,current,"REROUTED")
                             navigating=true
+                            setNavigationChrome(true)
                             followLocation=true
                             navigationStepIndex=updated.steps.indexOfFirst { it.type!="depart" && it.type!="arrive" }.let { if(it<0) updated.steps.lastIndex else it }
                             navigationAnnouncementStage=0
@@ -1733,7 +1740,7 @@ class MainActivity : AppCompatActivity() {
                     lastLocation=cached
                     updateDriverLocation(cached)
                 }
-                locationManager.requestLocationUpdates(provider,if(navigating)2000L else 5000L,if(navigating)5f else 20f,locationListener)
+                locationManager.requestLocationUpdates(provider,if(navigating)1000L else if(followLocation)2500L else 5000L,if(navigating)0f else if(followLocation)2f else 20f,locationListener)
             }
             mapStatus?.text="● WAITING FOR GPS FIX"
         } catch(_:SecurityException) {
