@@ -2285,6 +2285,7 @@ class MainActivity : AppCompatActivity() {
             rerouteInProgress=true
             lastRerouteAt=now
             navigationStatus?.text="OFF ROUTE · RECALCULATING"
+            updateNavigationTopPrompt("Recalculating your route",null,null)
             speak("You are off the route. Recalculating.")
             worker.execute {
                 try {
