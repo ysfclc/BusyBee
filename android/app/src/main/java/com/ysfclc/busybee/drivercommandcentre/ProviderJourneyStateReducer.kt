@@ -71,6 +71,21 @@ object ProviderJourneyStateReducer {
             .sortedBy { it.provider.name }
     }
 
+    /**
+     * Drive focus favours a recently observed active trip over a newer unaccepted
+     * offer from another app. If no fresh started-trip evidence exists, it shows
+     * the most recently received provider lifecycle event, marked stale when needed.
+     */
+    fun focusEvent(states: Iterable<ProviderActivityState>, nowEpochMs: Long): ProviderEvent? {
+        val materialized=states.toList()
+        val freshActiveTrip=materialized.asSequence()
+            .mapNotNull { it.latestTripEvent }
+            .filter { it.type==ProviderEventType.TRIP_STARTED && isFresh(it,nowEpochMs) }
+            .maxByOrNull { it.receivedAtEpochMs }
+        return freshActiveTrip ?: materialized.asSequence()
+            .flatMap { sequenceOfNotNull(it.latestOfferEvent,it.latestTripEvent) }
+            .maxByOrNull { it.receivedAtEpochMs }
+    }
     /** Freshness is based on when BusyBee received the evidence, not provider UI time. */
     fun isFresh(
         event: ProviderEvent,
