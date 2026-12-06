@@ -9,7 +9,7 @@ class RouteVisualPolicyTest {
     fun routeCasingAndActiveLineUseAReadableLayerHierarchy() {
         assertEquals(12f, RouteVisualPolicy.CASING_WIDTH)
         assertEquals(5f, RouteVisualPolicy.ROUTE_WIDTH)
-        assertNotEquals(RouteVisualPolicy.CASING_WIDTH_DP, RouteVisualPolicy.ROUTE_WIDTH_DP)
+        assertNotEquals(RouteVisualPolicy.CASING_WIDTH, RouteVisualPolicy.ROUTE_WIDTH)
     }
 
     @Test
