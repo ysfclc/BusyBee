@@ -124,9 +124,16 @@ internal object ProviderScreenEventProjector {
 
     private fun classifiedTripDistance(observation: ParsedDriverScreen): Double? {
         val text = normalize(observation.visibleText)
-        val hasTripLabel = containsAny(text, "trip distance", "ride distance", "distance of trip", "dystans przejazdu", "dystans kursu")
-        return observation.distanceKm?.takeIf { hasTripLabel && it.isFinite() && it >= 0.0 }
+        val match = TRIP_DISTANCE_PATTERN.find(text) ?: return null
+        return match.groupValues.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 }
     }
+
+    private val TRIP_DISTANCE_PATTERN = Regex(
+        "(?:trip|ride)\\s+distance|distance\\s+of\\s+(?:the\\s+)?trip|dystans\\s+(?:przejazdu|kursu)" +
+            "\\s*[:=–-]?\\s*([0-9]+(?:[,.][0-9]+)?)\\s*km",
+        RegexOption.IGNORE_CASE
+    )
 
     private fun normalize(value: String): String =
         value.lowercase(Locale.ROOT).replace('\u00a0', ' ').replace(Regex("\\s+"), " ").trim()
