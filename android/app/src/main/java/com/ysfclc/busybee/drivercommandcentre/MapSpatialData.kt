@@ -326,7 +326,7 @@ internal object MapMarkerArtwork {
      */
     fun vehicle(context: Context, category: String = "Compact / sedan", rotationDegrees: Float = 0f): Bitmap {
         val logicalSize = 72f
-        val outputSizeDp = 64f
+        val outputSizeDp = 76f
         val size = (outputSizeDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(64)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -446,15 +446,20 @@ internal object MapMarkerArtwork {
         canvas.drawRoundRect(RectF(21f, 61f, 28f, 64f), 1.2f, 1.2f, rearLamp)
         canvas.drawRoundRect(RectF(44f, 61f, 51f, 64f), 1.2f, 1.2f, rearLamp)
 
-        canvas.drawRoundRect(RectF(30f, 32f, 42f, 36.5f), 1.8f, 1.8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x44081720
+        canvas.drawRoundRect(RectF(28.5f, 30.5f, 43.5f, 38f), 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x55081720
         })
-        canvas.drawRoundRect(RectF(30f, 31f, 42f, 35.5f), 1.8f, 1.8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        canvas.drawRoundRect(RectF(29f, 29.5f, 43f, 37f), 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFC85A.toInt()
+        })
+        canvas.drawRoundRect(RectF(30f, 30.5f, 42f, 36f), 1.3f, 1.3f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFE2A0.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
         })
         val signText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF26333B.toInt()
-            textSize = 3.2f
+            textSize = 3.8f
             typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
