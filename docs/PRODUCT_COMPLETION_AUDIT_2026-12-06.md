@@ -38,14 +38,15 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - [x] Persist/restore the selected route, ordered personal stops, destination, navigation phase and last confirmed progress without automatically resuming unsafe guidance after process death.
 - [ ] Separate a planned navigation route from a provider offer, provider-accepted ride and active passenger trip. Correlate only with source evidence; never infer that a route was accepted.
 - [ ] Define transitions and recovery for app backgrounding, process recreation, GPS loss, route failure, off-route rerouting, provider cancellation and arrival.
-- [ ] Make all screens derive their status from shared domain state instead of independent screen-local booleans and stale labels.
+- [x] Add a shared, read-only provider lifecycle projection from the durable event ledger for Drive and Work. Offer and trip states remain separate per provider; freshness and source are visible.
+- [ ] Complete a single provider-trip domain state machine with explicit correlation, background/GPS-loss recovery and subscriptions across every screen.
 
 ### P1 — Provider workflow and source truth
 
 - [ ] Verify FreeNow package identity from the installed app/catalogue before adding any hard-coded package mapping.
 - [ ] Add source capability reporting per provider: official API, notification, foreground accessibility observation, import or manual input. Never label partial capture as a verified connection.
 - [x] Project exact-package, package-scoped Uber/Bolt accessibility observations into the durable provider event ledger with source method, evidence fingerprint and missing-field completeness. Ambiguous trip screens remain observations; incomplete offers remain unranked.
-- [ ] Improve event lifecycle correlation for offers, accepted rides, active trips, completion and cancellation using durable IDs/evidence where available.
+- [ ] Improve event lifecycle correlation for offers, accepted rides, active trips, completion and cancellation using durable IDs/evidence where available. The current projection deliberately keeps offer and trip lanes separate until explicit provider correlation IDs are available.
 - [ ] Build simultaneous offer comparison only from fresh, comparable, source-labelled offers; expose unknown currency, stale evidence and missing fields.
 - [ ] Investigate a safe competing-app workflow. Android public APIs do not grant BusyBee arbitrary force-stop authority; do not promise automatic pausing until a supported, policy-compliant mechanism is proven. Provide explicit user-confirmed handoff/fallback where automation is unavailable.
 
@@ -105,6 +106,14 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - Package-scoped Uber/Bolt accessibility observations are projected into the Provider Bridge ledger with source evidence and explicit completeness; ambiguous lifecycle phrases remain observations.
 - FreeNow, official provider APIs, unified active-trip reduction and automatic competing-app pausing remain unimplemented.
 
+## Released map marker interaction increment
+
+- PR #48 merged as `bea989a0c36b55f60eb39527cd97296ada1bff76`.
+- Signed APK: [BusyBee build-828](https://github.com/ysfclc/BusyBee/releases/tag/build-828).
+- APK SHA-256: `0de5d7366a4acbf09ad6a4c022d712920ddc240d1e3154848e0b891c9caf2b22`.
+- Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #828](https://github.com/ysfclc/BusyBee/actions/runs/47711346142).
+- All map marker types route through the shared action registry; physical-device hit-target validation remains pending.
+
 ## Current increment
 
-This increment gives every visible map marker a consistent action path: place/search markers can start in-app or external directions and be saved; route endpoints can be inspected and routed to; personal-stop markers can be removed from the current route; road-event and private-report markers open detail and directions. A shared marker-action registry is cleared and rebuilt with marker lifecycle/style changes. CI and physical-device validation are pending.
+This increment derives provider activity state from the durable Provider Bridge ledger. Drive surfaces a fresh accepted/in-progress/completed/cancelled lifecycle event ahead of unaccepted offers; Work Inbox shows separate latest offer and trip lanes for Uber/Bolt with source, freshness, completeness and missing fields. Accepted does not imply started, and offer/trip lanes are not linked unless source identifiers support correlation. CI and physical-device validation are pending.
