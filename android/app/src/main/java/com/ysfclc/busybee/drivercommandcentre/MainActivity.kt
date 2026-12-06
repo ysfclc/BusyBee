@@ -1796,6 +1796,9 @@ class MainActivity : AppCompatActivity() {
             // Re-register the listener when the mode changes so an old low-rate request
             // cannot compete with the live navigation cadence.
             locationManager.removeUpdates(locationListener)
+            val fine=ContextCompat.checkSelfPermission(
+                this,Manifest.permission.ACCESS_FINE_LOCATION
+            )==PackageManager.PERMISSION_GRANTED
             val available=locationManager.getProviders(true).filter {
                 it==LocationManager.GPS_PROVIDER || it==LocationManager.NETWORK_PROVIDER
             }
