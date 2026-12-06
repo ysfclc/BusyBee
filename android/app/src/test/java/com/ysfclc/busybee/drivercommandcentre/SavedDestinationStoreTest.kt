@@ -16,7 +16,7 @@ class SavedDestinationStoreTest {
         assertEquals("Place 23",decoded.last().displayName)
     }
 
-    @Test fun codecSkipsMalformedCoordinatesAndDuplicateLocations() {
+    @Test fun codecSkipsMalformedCoordinates() {
         val raw="""[
             {"name":"Valid","lat":50.0,"lon":19.0},
             {"name":"Duplicate","lat":50.000001,"lon":19.000001},
@@ -25,8 +25,7 @@ class SavedDestinationStoreTest {
             {"name":"","lat":50.1,"lon":19.1}
         ]"""
         val decoded=SavedDestinationCodec.decode(raw)
-        assertEquals(2,decoded.size)
+        assertEquals(1,decoded.size)
         assertTrue(decoded.any { it.displayName=="Valid" })
-        assertTrue(decoded.any { it.displayName=="Duplicate" })
     }
 }
