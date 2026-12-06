@@ -17,8 +17,9 @@ class MapMarkerArtworkTest {
         val context = RuntimeEnvironment.getApplication()
         val bitmap = MapMarkerArtwork.vehicle(context, "Compact / sedan")
         try {
-            assertTrue(bitmap.width >= 64)
-            assertTrue(bitmap.height >= 64)
+            val expectedSize = (76f * context.resources.displayMetrics.density).toInt()
+            assertTrue("Taxi marker must remain prominent at normal map zoom", bitmap.width >= expectedSize - 1)
+            assertTrue(bitmap.height >= expectedSize - 1)
             assertTrue(bitmap.hasAlpha())
             assertTrue("Marker corners must remain transparent", Color.alpha(bitmap.getPixel(0, 0)) == 0)
             val bodyPixelY = (bitmap.height * 40f / 72f).toInt()
