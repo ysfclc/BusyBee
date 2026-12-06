@@ -85,6 +85,7 @@ fun WorkScreen(
     observations: List<NativeDriverObservation>,
     notices: List<CapturedNotice>,
     history: List<DriverRecord>,
+    providerActivity: List<ProviderActivityState> = emptyList(),
     rankedOffers: List<RankedOffer> = emptyList(),
     unrankedCurrencyCount: Int = 0,
     loadError: String? = null,
@@ -163,9 +164,9 @@ fun WorkScreen(
                     .padding(BusyBeeSpace.x1),
                 horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x1)
             ) {
-                WorkTab("Inbox", pendingOffers.size + observations.size, section == WorkSection.INBOX, Modifier.weight(1f)) { section = WorkSection.INBOX }
+                WorkTab("Inbox", pendingOffers.size + observations.size + providerActivity.size, section == WorkSection.INBOX, Modifier.weight(1f)) { section = WorkSection.INBOX }
                 WorkTab("Trips", trips.size, section == WorkSection.TRIPS, Modifier.weight(1f)) { section = WorkSection.TRIPS }
-                WorkTab("Activity", history.size + offers.size + observations.size + notices.size, section == WorkSection.ACTIVITY, Modifier.weight(1f)) { section = WorkSection.ACTIVITY }
+                WorkTab("Activity", history.size + offers.size + observations.size + notices.size + providerActivity.size, section == WorkSection.ACTIVITY, Modifier.weight(1f)) { section = WorkSection.ACTIVITY }
             }
         }
 
@@ -184,6 +185,19 @@ fun WorkScreen(
                 val filteredNotices = notices.filter {
                     normalizedQuery.isBlank() || listOf(it.platform, it.title, it.body).any { value -> value.lowercase(Locale.ROOT).contains(normalizedQuery) }
                 }
+                val filteredProviderActivity = providerActivity.filter { state ->
+                    normalizedQuery.isBlank() || buildString {
+                        append(state.providerLabel)
+                        listOfNotNull(state.latestOfferEvent,state.latestTripEvent).forEach { event ->
+                            append(" ")
+                            append(ProviderJourneyStateReducer.statusLabel(event,ProviderJourneyStateReducer.isFresh(event,System.currentTimeMillis())))
+                            append(" ")
+                            append(ProviderJourneyStateReducer.detailLabel(event))
+                            append(" ")
+                            append(ProviderJourneyStateReducer.sourceLabel(event))
+                        }
+                    }.lowercase(Locale.ROOT).contains(normalizedQuery)
+                }
                 WorkListFrame {
                     item { SearchBox(query, { query = it }, "Search offers and captured evidence") }
                     if (normalizedQuery.isBlank() && pendingOffers.isNotEmpty()) {
@@ -193,6 +207,12 @@ fun WorkScreen(
                                 unrankedCurrencyCount = unrankedCurrencyCount,
                                 pendingCount = pendingOffers.size
                             )
+                        }
+                    }
+                    if (filteredProviderActivity.isNotEmpty()) {
+                        sectionHeading("Provider status · observed", filteredProviderActivity.size)
+                        items(filteredProviderActivity, key = { "provider-state-${it.provider.name}" }) { state ->
+                            ProviderActivityCard(state, onOpenProvider = onOpenOffer)
                         }
                     }
                     if (filteredObservations.isNotEmpty()) {
@@ -211,7 +231,7 @@ fun WorkScreen(
                         sectionHeading("Notifications · evidence only", filteredNotices.size)
                         items(filteredNotices, key = { "inbox-notice-${it.id}" }) { notice -> NoticeCard(notice) }
                     }
-                    if (filteredObservations.isEmpty() && filteredOffers.isEmpty() && filteredNotices.isEmpty()) {
+                    if (filteredObservations.isEmpty() && filteredOffers.isEmpty() && filteredNotices.isEmpty() && filteredProviderActivity.isEmpty()) {
                         item {
                             EmptyState(
                                 if (normalizedQuery.isBlank()) "Inbox clear" else "No matching items",
@@ -416,6 +436,70 @@ private fun SearchBox(value: String, onValueChange: (String) -> Unit, label: Str
             cursorColor = colors.accent
         )
     )
+}
+
+@Composable
+private fun ProviderActivityCard(state: ProviderActivityState, onOpenProvider: (String) -> Unit) {
+    val colors = LocalBusyBeeColors.current
+    val now = System.currentTimeMillis()
+    WorkCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(state.providerLabel,style=MaterialTheme.typography.titleMedium,color=colors.textPrimary,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            StatusPill("OBSERVED · READ ONLY",colors.surfaceSunken,colors.warning)
+        }
+        state.latestOfferEvent?.let { event ->
+            ProviderLifecycleEvidenceLine("LATEST OFFER",event,now)
+        }
+        state.latestTripEvent?.let { event ->
+            ProviderLifecycleEvidenceLine("LATEST TRIP",event,now)
+        }
+        Spacer(Modifier.height(BusyBeeSpace.x2))
+        Text(
+            "This status comes from visible app evidence, not an official provider API. Verify the current state in the provider app.",
+            style=MaterialTheme.typography.bodySmall,
+            color=colors.textSecondary
+        )
+        Spacer(Modifier.height(BusyBeeSpace.x2))
+        OutlinedButton(
+            onClick={onOpenProvider(state.providerLabel)},
+            modifier=Modifier.fillMaxWidth().defaultMinSize(minHeight=BusyBeeSpace.x8)
+        ) { Text("OPEN ${state.providerLabel.uppercase(Locale.ROOT)} APP") }
+    }
+}
+
+@Composable
+private fun ProviderLifecycleEvidenceLine(title:String,event:ProviderEvent,nowEpochMs:Long) {
+    val colors=LocalBusyBeeColors.current
+    val fresh=ProviderJourneyStateReducer.isFresh(event,nowEpochMs)
+    Spacer(Modifier.height(BusyBeeSpace.x3))
+    Text(title,style=MaterialTheme.typography.labelLarge,color=colors.textSecondary,fontWeight=FontWeight.SemiBold)
+    Spacer(Modifier.height(BusyBeeSpace.x1))
+    Text(
+        ProviderJourneyStateReducer.statusLabel(event,fresh),
+        style=MaterialTheme.typography.titleSmall,
+        color=if(fresh)colors.accent else colors.warning,
+        fontWeight=FontWeight.SemiBold
+    )
+    Spacer(Modifier.height(BusyBeeSpace.x1))
+    Text(
+        ProviderJourneyStateReducer.detailLabel(event),
+        style=MaterialTheme.typography.bodyMedium,
+        color=colors.textPrimary
+    )
+    Spacer(Modifier.height(BusyBeeSpace.x1))
+    Text(
+        "${ProviderJourneyStateReducer.sourceLabel(event)} · ${timeLabel(event.receivedAtEpochMs)} · ${event.completeness.presentFields.size}/${event.completeness.expectedFields.size} fields",
+        style=MaterialTheme.typography.labelSmall,
+        color=colors.textSecondary
+    )
+    if(event.completeness.missingFields.isNotEmpty()) {
+        Text(
+            "NOT PROVIDED: ${event.completeness.missingFields.joinToString()}",
+            style=MaterialTheme.typography.labelSmall,
+            color=colors.warning
+        )
+    }
 }
 
 @Composable
