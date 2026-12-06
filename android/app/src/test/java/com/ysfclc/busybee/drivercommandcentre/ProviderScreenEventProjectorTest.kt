@@ -2,7 +2,6 @@ package com.ysfclc.busybee.drivercommandcentre
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,7 +69,7 @@ class ProviderScreenEventProjectorTest {
 
     @Test
     fun repeatedIdenticalScreensShareAProviderDedupeKeyWithinTheCaptureWindow() {
-        val first = screen("OFFER", "New trip request\\n25 PLN").copy(capturedAt = 8_000L)
+        val first = screen("OFFER", "New trip request 25 PLN").copy(capturedAt = 8_000L)
         val repeated = first.copy(capturedAt = 35_000L)
         val later = first.copy(capturedAt = 125_000L)
         val firstEvent = ProviderScreenEventProjector.project(first, 1L, "com.ubercab.driver", 9000L)!!
@@ -78,8 +77,8 @@ class ProviderScreenEventProjectorTest {
         val laterEvent = ProviderScreenEventProjector.project(later, 3L, "com.ubercab.driver", 126000L)!!
 
         assertEquals(firstEvent.dedupeKey, repeatedEvent.dedupeKey)
-        assertNotEquals(firstEvent.dedupeKey, laterEvent.dedupeKey)
-        assertNotEquals(firstEvent.eventId, repeatedEvent.eventId)
+        assertTrue(firstEvent.dedupeKey != laterEvent.dedupeKey)
+        assertTrue(firstEvent.eventId != repeatedEvent.eventId)
     }
 
     @Test
