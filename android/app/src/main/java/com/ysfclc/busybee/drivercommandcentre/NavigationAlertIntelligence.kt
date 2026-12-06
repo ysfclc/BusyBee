@@ -52,7 +52,7 @@ object NavigationAlertClassifier {
         if (evidence.isBlank()) return null
         val text = evidence.lowercase(Locale.ROOT)
 
-        fun containsAny(vararg phrases: String): Boolean = phrases.any(text::contains)
+        fun containsAny(vararg phrases: String): Boolean = phrases.any { phrase -> text.contains(phrase) }
 
         val kind = when {
             containsAny("speed camera", "camera ahead", "fotoradar", "kamera odcinkowa") ->
