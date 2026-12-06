@@ -125,6 +125,37 @@ class MapSpatialDataTest {
     }
 
     @Test
+    fun navigationCameraAdaptsLookAheadAndZoomToDrivingSpeed() {
+        assertEquals(28.0, NavigationCameraMath.lookAheadMeters(0f), 0.001)
+        assertEquals(62.0, NavigationCameraMath.lookAheadMeters(10f), 0.001)
+        assertEquals(105.0, NavigationCameraMath.lookAheadMeters(28f), 0.001)
+        assertEquals(18.1, NavigationCameraMath.navigationZoom(0f), 0.001)
+        assertEquals(17.7, NavigationCameraMath.navigationZoom(10f), 0.001)
+        assertEquals(16.8, NavigationCameraMath.navigationZoom(28f), 0.001)
+    }
+
+    @Test
+    fun navigationCameraUsesResponsiveBearingAndBoundedAnimationDurations() {
+        assertEquals(0.36, NavigationCameraMath.bearingSmoothingWeight(0f), 0.001)
+        assertEquals(0.48, NavigationCameraMath.bearingSmoothingWeight(8f), 0.001)
+        assertEquals(0.62, NavigationCameraMath.bearingSmoothingWeight(20f), 0.001)
+        assertEquals(420L, NavigationCameraMath.cameraAnimationDurationMs(100L))
+        assertEquals(880L, NavigationCameraMath.cameraAnimationDurationMs(1000L))
+        assertEquals(900L, NavigationCameraMath.cameraAnimationDurationMs(3000L))
+    }
+
+    @Test
+    fun markerInterpolationMovesAlongGpsSegmentWithoutJumping() {
+        val start = LatLng(50.0, 19.0)
+        val end = LatLng(50.002, 19.004)
+        val middle = NavigationCameraMath.interpolate(start, end, 0.5)
+        assertEquals(50.001, middle.latitude, 0.000001)
+        assertEquals(19.002, middle.longitude, 0.000001)
+        assertEquals(start, NavigationCameraMath.interpolate(start, end, -1.0))
+        assertEquals(end, NavigationCameraMath.interpolate(start, end, 2.0))
+    }
+
+    @Test
     fun cameraTargetMovesForwardAlongBearing() {
         val origin = LatLng(50.0, 19.0)
         val north = NavigationCameraMath.aheadOf(origin, 0.0, 100.0)
