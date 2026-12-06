@@ -815,7 +815,11 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(section("DRIVER APPS","Open the official apps. BusyBee does not accept or decline rides for you."))
         val apps=card()
-        listOf("Uber" to "com.ubercab.driver","Bolt" to "ee.mtakso.driver").forEach { (platform,packageName) ->
+        listOf(
+            "Uber" to "com.ubercab.driver",
+            "Bolt" to "ee.mtakso.driver",
+            "FreeNow" to "taxi.android.driver"
+        ).forEach { (platform,packageName) ->
             val installed=packageManager.getLaunchIntentForPackage(packageName)!=null
             val row=LinearLayout(this).apply {
                 orientation=LinearLayout.HORIZONTAL
@@ -831,7 +835,7 @@ class MainActivity : AppCompatActivity() {
             apps.addView(divider())
         }
         apps.addView(label(
-            "App handoff only: Android opens Uber Driver or Bolt Driver. BusyBee's live listener is read-only and limited to those packages. It cannot tap, type, accept, decline or change anything inside them.",
+            "App handoff only: Android opens Uber Driver, Bolt Driver or FREENOW Driver when installed. BusyBee's live listener is read-only and limited to those exact packages after your per-app opt-in. It cannot tap, type, accept, decline or change anything inside them.",
             10f,MUTED,false
         ).apply { setPadding(0,dp(8),0,0) })
         root.addView(apps)
@@ -1060,11 +1064,7 @@ class MainActivity : AppCompatActivity() {
         ) }
         pulse.removeAllViews()
         if(lifecycleOverride!=null) {
-            val providerLabel=when(lifecycleOverride.provider) {
-                ProviderId.UBER -> "UBER"
-                ProviderId.BOLT -> "BOLT"
-                ProviderId.OTHER -> "OTHER"
-            }
+            val providerLabel=ProviderJourneyStateReducer.providerLabel(lifecycleOverride.provider).uppercase(Locale.ROOT)
             val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
             text.addView(label(
                 "${ProviderJourneyStateReducer.statusLabel(lifecycleOverride,true)} · $providerLabel",
@@ -1087,11 +1087,7 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             val fresh=ProviderJourneyStateReducer.isFresh(observedEvent,now)
-            val providerLabel=when(observedEvent.provider) {
-                ProviderId.UBER -> "UBER"
-                ProviderId.BOLT -> "BOLT"
-                ProviderId.OTHER -> "OTHER"
-            }
+            val providerLabel=ProviderJourneyStateReducer.providerLabel(observedEvent.provider).uppercase(Locale.ROOT)
             val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
             text.addView(label(
                 "${ProviderJourneyStateReducer.statusLabel(observedEvent,fresh)} · $providerLabel",
@@ -1161,6 +1157,7 @@ class MainActivity : AppCompatActivity() {
             notificationState("Google Maps", "com.google.android.apps.maps"),
             uiState("Uber", "com.ubercab.driver"),
             uiState("Bolt", "ee.mtakso.driver"),
+            uiState("FreeNow", "taxi.android.driver"),
             "Navigation Connect API not configured"
         )
         mapSourceStatus?.text = states.joinToString(" · ")
@@ -2685,7 +2682,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(section("LIVE DRIVER-APP LISTENER","Read-only Android UI events · no screenshots · no button control"))
         root.addView(card().apply {
             addView(label(if(liveListenerEnabled)"● LIVE LISTENER ACTIVE" else "LIVE LISTENER NOT ENABLED",10f,if(liveListenerEnabled) MINT else AMBER,true))
-            addView(label("With your Android Accessibility permission, BusyBee observes visible text-change events only inside Uber Driver and Bolt Driver. It extracts relevant trip, offer and earnings text locally, then puts it in your review inbox. It does not read other apps, tap controls, accept/decline rides, record audio or save screenshots.",9f,MUTED,false).apply{setPadding(0,dp(5),0,dp(9))})
+            addView(label("With your Android Accessibility permission and a separate per-app opt-in, BusyBee observes visible text-change events only inside the exact Uber Driver, Bolt Driver and FREENOW Driver packages. It extracts relevant trip, offer and earnings text locally, then puts it in your review inbox. It does not read other apps, tap controls, accept/decline rides, record audio or save screenshots.",9f,MUTED,false).apply{setPadding(0,dp(5),0,dp(9))})
             addView(action(if(liveListenerEnabled)"MANAGE ANDROID LIVE LISTENER" else "ENABLE ANDROID LIVE LISTENER",true){openLiveListenerSettings()})
             addView(label("NOTIFICATIONS",9f,MINT,true).apply{setPadding(0,dp(12),0,dp(4))})
             addView(label("Android's notification listener can turn new ride-app notifications into BusyBee alerts. Notifications are a second signal, not the only data path.",9f,MUTED,false).apply{setPadding(0,dp(2),0,dp(7))})
@@ -2712,7 +2709,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(card().apply {
             addView(label("PAUSED FOR PRIVACY",9f,AMBER,true))
             addView(label(
-                "The previous MediaProjection path mirrored the entire display and could read another app while labelling the text as Uber or Bolt. That path is now disabled. Generic foreground observation will return through a selected-app session with explicit scope. Until then, use per-app notifications and the Uber/Bolt visible-UI switches in Connected Apps.",
+                "The previous MediaProjection path mirrored the entire display and could read another app while labelling the text as a driver platform. That path is disabled. Use notification signals and the per-app, exact-package read-only UI switches for Uber, Bolt and FREENOW in Connected Apps.",
                 9f,MUTED,false
             ).apply { setPadding(0,dp(4),0,dp(8)) })
             addView(action("STOP ANY LEGACY CAPTURE",false){stopDriverScreenCapture()})
@@ -2899,11 +2896,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
         unifiedActivity.forEach { event ->
-            val providerName = when (event.provider) {
-                ProviderId.UBER -> "UBER"
-                ProviderId.BOLT -> "BOLT"
-                ProviderId.OTHER -> "OTHER"
-            }
+            val providerName = ProviderJourneyStateReducer.providerLabel(event.provider).uppercase(Locale.ROOT)
             val detail = when (val payload = event.payload) {
                 is ProviderEventPayload.Offer -> listOfNotNull(
                     payload.pickup?.takeIf { it.isNotBlank() },
@@ -3123,8 +3116,8 @@ class MainActivity : AppCompatActivity() {
             actions.addView(action("Start one-time screen read",false) {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Choose driver app")
-                    .setItems(arrayOf("Uber Driver","Bolt Driver")) { _, index ->
-                        launchDriverScreenCapture(if(index==0) "Uber" else "Bolt")
+                    .setItems(arrayOf("Uber Driver","Bolt Driver","FREENOW Driver")) { _, index ->
+                        launchDriverScreenCapture(listOf("Uber","Bolt","FreeNow").getOrElse(index){"Other"})
                     }
                     .show()
             },LinearLayout.LayoutParams(0,dp(44),1f))
@@ -3322,16 +3315,16 @@ class MainActivity : AppCompatActivity() {
         root.addView(buildInstalledAppsManagerCard())
         root.addView(section("RIDE APP DATA COVERAGE","Provider activity remains partial unless a documented API or verified adapter says otherwise."))
         val providerCard = card()
-        providerCard.addView(label("UBER DRIVER · BOLT DRIVER", 11f, MINT, true))
+        providerCard.addView(label("UBER DRIVER · BOLT DRIVER · FREENOW DRIVER", 11f, MINT, true))
         val capturedNotices = commands.notices(500)
         val importedRecords = mirror.recent(500)
-        listOf(ProviderId.UBER to "Uber Driver", ProviderId.BOLT to "Bolt Driver").forEach { pair ->
-            val provider = pair.first
-            val name = pair.second
+        listOf(
+            Triple(ProviderId.UBER,"Uber Driver","uber"),
+            Triple(ProviderId.BOLT,"Bolt Driver","bolt"),
+            Triple(ProviderId.FREENOW,"FREENOW Driver","freenow")
+        ).forEach { (provider,name,needle) ->
             val noticeCount = capturedNotices.count { it.platform.contains(name.substringBefore(' '), true) }
-            val recordCount = importedRecords.count {
-                if (provider == ProviderId.UBER) it.platform.contains("uber", true) else it.platform.contains("bolt", true)
-            }
+            val recordCount = importedRecords.count { it.platform.contains(needle,true) }
             providerCard.addView(label(name, 13f, WHITE, true).apply { setPadding(0, dp(9), 0, dp(2)) })
             providerCard.addView(label(
                 (if (notificationAccessEnabled()) "NOTIFICATION PERMISSION ON · PARTIAL SIGNAL" else "NOTIFICATION PERMISSION OFF") +
@@ -3356,7 +3349,7 @@ class MainActivity : AppCompatActivity() {
         sourceRow(active,"Mapped road observations · Overpass","On-demand OpenStreetMap construction and hazard observations around the map centre or sampled active-route points · OSM edit time shown when returned · not live traffic speed","ON-DEMAND · NOT TRAFFIC SPEED")
         sourceRow(active,"Weather · Open-Meteo","On-demand current weather context near the map centre · not a road-incident feed","ON-DEMAND · WEATHER ONLY")
         sourceRow(active,"Driver location · Android GPS","Location, speed and bearing used for the driver marker and foreground navigation",if(locationGranted)"PERMISSION GRANTED" else "PERMISSION REQUIRED")
-        sourceRow(active,"Driver apps · read-only live listener","Uber Driver and Bolt Driver visible UI text-change events, filtered by package · explicit Android Accessibility opt-in",if(isDriverAppLiveListenerEnabled())"ENABLED BY YOU" else "AVAILABLE · USER OPT-IN")
+        sourceRow(active,"Driver apps · read-only live listener","Uber Driver, Bolt Driver and FREENOW Driver visible UI text-change events, filtered by exact package · separate per-app Accessibility opt-in",if(isDriverAppLiveListenerEnabled())"ENABLED BY YOU" else "AVAILABLE · USER OPT-IN")
         sourceRow(active,"Driver app · visual fallback","Legacy full-display MediaProjection path disabled because it could ingest unrelated app content; selected-app observer is the replacement","DISABLED · PRIVACY GUARD")
         sourceRow(active,"BusyBee driver alerts","Local notifications for newly detected offer, trip and earnings events",if(DriverAlertManager.notificationsAllowed(this))"ALLOWED" else "NOTIFICATION PERMISSION REQUIRED")
         sourceRow(active,"Ride-app notifications","Secondary signal from OS notifications; never the only driver-app integration",if(notificationAccessEnabled())"LISTENER PERMISSION ENABLED" else "OPTIONAL PERMISSION")
@@ -3396,7 +3389,7 @@ class MainActivity : AppCompatActivity() {
         val installed = ConnectedAppCatalog.installedLaunchableApps(this)
         box.addView(label("APP SOURCE CONTROLS", 10f, MINT, true))
         box.addView(label(
-            "Only enabled apps can contribute notification content. Android notification access is still required. Uber/Bolt visible-screen reading has a separate per-app switch. Other screen-understanding adapters are not connected yet.",
+            "Only enabled apps can contribute notification content. Android notification access is still required. Uber, Bolt and FREENOW visible-screen reading each have a separate exact-package switch. Other screen-understanding adapters are not connected yet.",
             9f, MUTED, false
         ).apply { setPadding(0, dp(5), 0, dp(9)) })
         box.addView(action(
@@ -3609,7 +3602,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Enable BusyBee live driver-app listening?")
-            .setMessage("BusyBee will read visible text and screen-change events only from Uber Driver and Bolt Driver. It may capture trip amounts, distance, duration, route/address text and earnings values shown on those screens. The text stays in BusyBee's local review inbox. BusyBee will not read other apps, record audio, take screenshots, tap buttons, accept or decline rides, or change anything inside Uber/Bolt. You can turn the Android service off at any time in Accessibility Settings. Some app screens may not expose readable text.")
+            .setMessage("BusyBee will read visible text and screen-change events only from the exact Uber Driver, Bolt Driver and FREENOW Driver packages that you separately enable. It may capture trip amounts, distance, duration, route/address text and earnings values shown on those screens. The text stays in BusyBee's local review inbox. BusyBee will not read other apps, record audio, take screenshots, tap buttons, accept or decline rides, or change anything inside provider apps. You can turn the Android service off at any time in Accessibility Settings. Some app screens may not expose readable text.")
             .setNegativeButton("Not now",null)
             .setPositiveButton("I understand · OPEN SETTINGS") { _,_ ->
                 getSharedPreferences("busybee_privacy",MODE_PRIVATE)
@@ -3642,6 +3635,7 @@ class MainActivity : AppCompatActivity() {
         val pkg=when(platform.lowercase()) {
             "bolt" -> "ee.mtakso.driver"
             "uber" -> "com.ubercab.driver"
+            "freenow", "free now" -> "taxi.android.driver"
             else -> null
         }
         if(pkg==null) {
