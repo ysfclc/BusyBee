@@ -1,0 +1,54 @@
+package com.ysfclc.busybee.drivercommandcentre
+
+import android.graphics.Color
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class MapMarkerArtworkTest {
+    @Test
+    fun vehicleMarkerHasTransparentCornersAndVisibleVehicleArtwork() {
+        val context = RuntimeEnvironment.getApplication()
+        val bitmap = MapMarkerArtwork.vehicle(context, "Compact / sedan")
+        try {
+            assertTrue(bitmap.width >= 72)
+            assertTrue(bitmap.height >= 72)
+            assertTrue(bitmap.hasAlpha())
+            assertTrue("Marker corners must remain transparent", Color.alpha(bitmap.getPixel(0, 0)) == 0)
+            assertTrue("Vehicle body and roof sign must be visible", Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 0)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun vehicleCategoriesProduceDifferentSilhouettes() {
+        val context = RuntimeEnvironment.getApplication()
+        val compact = MapMarkerArtwork.vehicle(context, "Compact / sedan")
+        val van = MapMarkerArtwork.vehicle(context, "Van")
+        try {
+            assertFalse("Van silhouette must not reuse compact car artwork", compact.sameAs(van))
+        } finally {
+            compact.recycle()
+            van.recycle()
+        }
+    }
+
+    @Test
+    fun vehicleArtworkSupportsHeadingRotationWithoutChangingCanvasSize() {
+        val context = RuntimeEnvironment.getApplication()
+        val north = MapMarkerArtwork.vehicle(context, "SUV", 0f)
+        val east = MapMarkerArtwork.vehicle(context, "SUV", 90f)
+        try {
+            assertTrue(north.width == east.width && north.height == east.height)
+            assertFalse("Heading must rotate the vehicle artwork", north.sameAs(east))
+        } finally {
+            north.recycle()
+            east.recycle()
+        }
+    }
+}
