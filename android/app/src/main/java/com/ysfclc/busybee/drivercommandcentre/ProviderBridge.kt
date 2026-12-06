@@ -4,7 +4,7 @@ package com.ysfclc.busybee.drivercommandcentre
  * BusyBee's internal provider contract. Acquisition mechanisms live behind adapters;
  * UI and analytics consume only these provider-neutral records.
  */
-enum class ProviderId { UBER, BOLT, OTHER }
+enum class ProviderId { UBER, BOLT, FREENOW, OTHER }
 
 data class AdapterIdentity(val id: String, val version: String) {
     init { require(id.isNotBlank()); require(version.isNotBlank()) }
