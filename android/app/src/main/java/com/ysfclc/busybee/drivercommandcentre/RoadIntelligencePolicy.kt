@@ -47,7 +47,7 @@ internal object RoadIntelligencePolicy {
                 "way$around[\"hazard\"];"
             )
         }
-        return "[out:json][timeout:25];(${statements.joinToString("")});out meta center tags;"
+        return "[out:json][timeout:25];(${statements.joinToString("")});out meta center;"
     }
 
     fun routeDistanceMeters(point: LatLng, routePoints: List<LatLng>): Double? =
