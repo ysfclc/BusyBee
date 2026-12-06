@@ -9,7 +9,7 @@ import java.util.Locale
  */
 internal object RoadIntelligencePolicy {
     const val MAX_ROUTE_QUERY_CENTRES = 8
-    const val ROUTE_QUERY_RADIUS_METERS = 1800
+    const val ROUTE_QUERY_RADIUS_METERS = 2200
 
     fun queryCentres(routePoints: List<LatLng>, fallback: LatLng): List<LatLng> {
         if (routePoints.isEmpty()) return listOf(fallback)
