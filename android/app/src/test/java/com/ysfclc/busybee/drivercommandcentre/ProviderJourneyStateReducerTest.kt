@@ -34,7 +34,7 @@ class ProviderJourneyStateReducerTest {
 
         assertEquals(ProviderEventType.OFFER_ACCEPTED, state.latestOfferEvent!!.type)
         assertNull(state.latestTripEvent)
-        assertEquals("RIDE ACCEPTED · TRIP NOT YET OBSERVED", ProviderJourneyStateReducer.statusLabel(state.latestOfferEvent, true))
+        assertEquals("RIDE ACCEPTED · TRIP NOT YET OBSERVED", ProviderJourneyStateReducer.statusLabel(state.latestOfferEvent!!, true))
     }
 
     @Test
@@ -77,6 +77,12 @@ class ProviderJourneyStateReducerTest {
     fun futureReceivedTimestampIsNotTreatedAsFresh() {
         val future = event("future", ProviderId.UBER, ProviderEventType.OFFER, receivedAt = 1100L)
         assertFalse(ProviderJourneyStateReducer.isFresh(future, nowEpochMs = 1000L))
+    }
+
+    @Test
+    fun observedOffersAreNeverLabelledAsRankedByThisStateProjection() {
+        val offer = event("offer", ProviderId.UBER, ProviderEventType.OFFER, receivedAt = 100L)
+        assertEquals("OFFER OBSERVED · NOT RANKED", ProviderJourneyStateReducer.statusLabel(offer, true))
     }
 
     @Test
