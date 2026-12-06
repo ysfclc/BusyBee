@@ -599,11 +599,24 @@ class MainActivity : AppCompatActivity() {
         val night=daylightPhase==DaylightPhase.NIGHT
         origin?.let { point ->
             val icon=factory.fromBitmap(MapIconArtwork.routeEndpoint(this,false,night))
-            active.addMarker(MarkerOptions().position(point).title("Route starts here").icon(icon))?.let { routeMarkers.add(it) }
+            active.addMarker(MarkerOptions().position(point).title("Route starts here").icon(icon))?.let { marker ->
+                routeMarkers.add(marker)
+                mapMarkerActions[marker]={showMapDestinationDetails("Route start","Start of the restored BusyBee route",point,"ROUTE START",allowSave=true)}
+            }
+        }
+        route.intermediateStops.forEachIndexed { index,stop ->
+            val icon=factory.fromBitmap(MapIconArtwork.routeEndpoint(this,true,night))
+            active.addMarker(MarkerOptions().position(stop.location).title("Personal stop ${index+1}").snippet(stop.displayName).icon(icon))?.let { marker ->
+                routeMarkers.add(marker)
+                mapMarkerActions[marker]={showMapDestinationDetails(stop.displayName,"Personal stop ${index+1} in your BusyBee route",stop.location,"ROUTE STOP",allowSave=true,onRemove={removeRouteStop(stop)})}
+            }
         }
         val destinationIcon=factory.fromBitmap(MapIconArtwork.routeEndpoint(this,true,night))
         active.addMarker(MarkerOptions().position(route.destination).title("Destination").snippet(route.destinationName).icon(destinationIcon))
-            ?.let { routeMarkers.add(it) }
+            ?.let { marker ->
+                routeMarkers.add(marker)
+                mapMarkerActions[marker]={showMapDestinationDetails(route.destinationName,"Final destination in your BusyBee route",route.destination,"ROUTE DESTINATION",allowSave=true)}
+            }
     }
 
     private fun buildHeader():View {
