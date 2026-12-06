@@ -603,7 +603,9 @@ class MainActivity : AppCompatActivity() {
         CrashDiagnostics.record(this,"tab:$destination")
         val mapSelected=destination=="DRIVE"
         appHeader.visibility=if(mapSelected) View.GONE else View.VISIBLE
-        nav.visibility=View.VISIBLE
+        // Drive owns the full screen. Its workspace shortcuts live inside the map dock;
+        // the global navigation rail is reserved for the non-map workspaces.
+        nav.visibility=if(mapSelected)View.GONE else View.VISIBLE
         selectedTab=destination
         nav.setBackgroundColor(PANEL)
         navButtons.forEach { (key,b) ->
@@ -890,19 +892,19 @@ class MainActivity : AppCompatActivity() {
         mapWorkspaceExtra?.visibility=if(expanded)View.VISIBLE else View.GONE
         mapBottomChrome?.let { sheet ->
             sheet.layoutParams=sheet.layoutParams.apply {
-                height=dp(if(expanded)330 else if(navigating)256 else 184)
+                height=dp(if(expanded)378 else if(navigating)300 else 232)
             }
             sheet.requestLayout()
         }
         mapReportAction?.let { report ->
             (report.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                params.bottomMargin=dp(if(expanded)355 else if(navigating)280 else 214)
+                params.bottomMargin=dp(if(expanded)410 else if(navigating)330 else 270)
                 report.layoutParams=params
             }
         }
         mapFloatingControls?.let { controls ->
             (controls.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                params.bottomMargin=dp(if(expanded)120 else 72)
+                params.bottomMargin=dp(if(expanded)168 else 116)
                 controls.layoutParams=params
             }
         }
@@ -1081,7 +1083,7 @@ class MainActivity : AppCompatActivity() {
         },LinearLayout.LayoutParams(dp(48),dp(46)))
         mapFloatingControls=controls
         frame.addView(controls,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            setMargins(0,0,dp(12),dp(72))
+            setMargins(0,0,dp(12),dp(116))
         })
         val report=iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road issue",false){
             reportRoadHazard()
@@ -1090,7 +1092,7 @@ class MainActivity : AppCompatActivity() {
         report.elevation=dp(8).toFloat()
         mapReportAction=report
         frame.addView(report,FrameLayout.LayoutParams(dp(50),dp(50),Gravity.END or Gravity.BOTTOM).apply {
-            setMargins(0,0,dp(12),dp(214))
+            setMargins(0,0,dp(12),dp(270))
         })
 
         val bottom=LinearLayout(this).apply {
@@ -1222,11 +1224,29 @@ class MainActivity : AppCompatActivity() {
         routeActions?.addView(action("Open Maps",false){openExternalNavigation()},
             LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
         bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(5) })
+        // A map-native workspace dock replaces the conventional bottom tab bar on Drive.
+        // These are real destinations, not decorative shortcuts, and preserve map state
+        // through TabScreenHost while making Offers, Money and driver setup one tap away.
+        bottom.addView(divider(),LinearLayout.LayoutParams(-1,dp(1)).apply {
+            topMargin=dp(7)
+            bottomMargin=dp(7)
+        })
+        val workspaceDock=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+        }
+        workspaceDock.addView(action("OFFERS",false){showTab("WORK")},
+            LinearLayout.LayoutParams(0,dp(40),1f).apply { marginEnd=dp(6) })
+        workspaceDock.addView(action("MONEY",false){showTab("MONEY")},
+            LinearLayout.LayoutParams(0,dp(40),1f).apply { marginEnd=dp(6) })
+        workspaceDock.addView(action("YOU",false){showTab("YOU")},
+            LinearLayout.LayoutParams(0,dp(40),1f))
+        bottom.addView(workspaceDock,LinearLayout.LayoutParams(-1,dp(40)))
         mapBottomChrome=bottom
         bottom.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
             map?.let(::configureMapLibreOrnaments)
         }
-        frame.addView(bottom,FrameLayout.LayoutParams(-1,dp(184),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+        frame.addView(bottom,FrameLayout.LayoutParams(-1,dp(232),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(10),0,dp(10),dp(9))
         })
         updateMapChromePalette()

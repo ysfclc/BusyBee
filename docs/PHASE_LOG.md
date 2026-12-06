@@ -377,3 +377,16 @@ Next verification:
 - Workflow run #362 completed successfully (29/29 steps, no failures) on `6ca1f81190d915f4469762531fb7ff5a4466fbf5`.
 - The run includes the malformed-event read resilience and regression test; Android tests, native builds, owned-app POC checks and debug APK signature/checksum verification passed.
 - Exact artifact provenance and remaining release/device gates are recorded in `docs/INTEGRATION_CHECKPOINT_2026-11-16.md`.
+
+
+## 2026-12-06 — Drive-native cockpit navigation increment
+
+**Status:** implementation committed to `feature/drive-cockpit-dock-2026-12-06`; PR validation and device acceptance pending.
+
+- Drive hides the conventional global bottom tab rail so the MapLibre canvas receives the available workspace height.
+- Added an integrated map-dock navigation row with direct Offers, Money and You destinations. The map stays the default home; the other workspaces remain accessible in one tap.
+- Resized the dock and repositioned report/recenter controls for collapsed, expanded and active-navigation states.
+- No database, capture, permissions, provider integration, route calculation or persisted-data behaviour changed.
+- Existing MapLibre attachment is retained by `TabScreenHost`; this increment does not intentionally recreate the map on tab changes.
+
+**Verification boundary:** source patch and GitHub read-back/diff checks only so far. Android/Rust CI, APK signing/provenance and target-phone interaction checks are pending. See [Drive cockpit increment](DRIVE_COCKPIT_INCREMENT_2026-12-06.md).
