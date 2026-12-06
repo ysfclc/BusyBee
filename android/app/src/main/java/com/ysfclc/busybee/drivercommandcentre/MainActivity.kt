@@ -135,6 +135,7 @@ class MainActivity : AppCompatActivity() {
     private var roadEvents:List<RoadEvent> = emptyList()
     private val eventMarkers=mutableListOf<Marker>()
     private val placeMarkers=mutableListOf<Marker>()
+    private val placeMarkerFeatures=linkedMapOf<Marker,MapPlaceFeature>()
     private var mapPlaces:List<MapPlaceFeature> = emptyList()
     private var lastPlaceFetchCenter:LatLng? = null
     private var lastPlaceFetchAt=0L
@@ -276,6 +277,13 @@ class MainActivity : AppCompatActivity() {
             uiCallbacks.post {
                 CrashDiagnostics.record(this,"map:ready")
                 map=instance
+                instance.setOnMarkerClickListener { marker ->
+                    val feature=placeMarkerFeatures[marker]
+                    if(feature==null) false else {
+                        showMapPlaceDetails(feature)
+                        true
+                    }
+                }
                 configureMapLibreOrnaments(instance)
                 instance.addOnCameraMoveStartedListener { reason ->
                     if(reason==MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
@@ -2033,6 +2041,7 @@ class MainActivity : AppCompatActivity() {
         lastRenderedPlaceZoom=zoom
         placeMarkers.forEach { active.removeAnnotation(it) }
         placeMarkers.clear()
+        placeMarkerFeatures.clear()
         val center=active.cameraPosition.target ?: KRAKOW
         val eligible=mapPlaces.filter { feature ->
             MapPlaceRenderPolicy.isVisible(feature.kind,zoom,selectedLayers)
@@ -2043,7 +2052,61 @@ class MainActivity : AppCompatActivity() {
             val icon=factory.fromBitmap(MapIconArtwork.place(this,feature.kind,night))
             active.addMarker(
                 MarkerOptions().position(feature.point).title(feature.label).snippet(feature.detail).icon(icon)
-            )?.let { placeMarkers.add(it) }
+            )?.let { marker ->
+                placeMarkers.add(marker)
+                placeMarkerFeatures[marker]=feature
+            }
+        }
+    }
+
+    /** Opens a BusyBee-owned place panel; every mapped POI can become a real route destination. */
+    private fun showMapPlaceDetails(feature:MapPlaceFeature) {
+        val candidate=DestinationCandidate(feature.label,feature.point)
+        showPlaceOnMap(candidate)
+        val panel=mapSearchPanel ?: return
+        val results=mapSearchResults ?: return
+        panel.visibility=View.VISIBLE
+        mapSearchTitle?.text=feature.kind.categoryLabel.uppercase(Locale.ROOT)+" · PLACE DETAILS"
+        results.removeAllViews()
+
+        val identity=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(3),dp(10),dp(3),dp(12))
+        }
+        identity.addView(label(feature.label,15f,palette.primaryText,true))
+        identity.addView(label(feature.detail.ifBlank { "OpenStreetMap place reference" },10f,palette.mutedText,false).apply {
+            setPadding(0,dp(5),0,dp(5))
+            maxLines=4
+        })
+        identity.addView(label(
+            String.format(Locale.US,"%.5f, %.5f",feature.point.latitude,feature.point.longitude),
+            8f,palette.mutedText,false
+        ))
+        results.addView(identity)
+        results.addView(action("GET DIRECTIONS",true) {
+            panel.visibility=View.GONE
+            val origin=lastLocation?.let { LatLng(it.latitude,it.longitude) } ?: feature.point
+            calculateRouteOptions(candidate,origin)
+        },LinearLayout.LayoutParams(-1,dp(44)).apply { topMargin=dp(5) })
+        results.addView(action("SAVE PLACE",false) {
+            val saved=SavedDestinationStore(this).save(candidate)
+            Toast.makeText(this,if(saved)"Place saved on this device" else "Already saved or invalid place",Toast.LENGTH_SHORT).show()
+        },LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(7) })
+        results.addView(action("OPEN IN MAPS",false) {
+            openExternalPlaceNavigation(candidate)
+        },LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(7) })
+        mapStatus?.text="● PLACE SELECTED"
+    }
+
+    private fun openExternalPlaceNavigation(candidate:DestinationCandidate) {
+        val label=Uri.encode(candidate.displayName)
+        val uri=Uri.parse("google.navigation:q=${candidate.location.latitude},${candidate.location.longitude}($label)&mode=d")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW,uri))
+        } catch(_:Exception) {
+            val web=Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${candidate.location.latitude},${candidate.location.longitude}&travelmode=driving")
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW,web)) }
+                .onFailure { Toast.makeText(this,"No external navigation app is available. You can still use BusyBee directions.",Toast.LENGTH_LONG).show() }
         }
     }
 
