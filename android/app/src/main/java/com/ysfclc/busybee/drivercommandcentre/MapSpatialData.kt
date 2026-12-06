@@ -29,6 +29,20 @@ internal enum class MapPlaceKind(val layer: String, val categoryLabel: String) {
  * The vector basemap owns building geometry. BusyBee overlays only driver-useful
  * point features, so it never paints building/entrance names as opaque map boxes.
  */
+internal object MapLayerPreferencePolicy {
+    const val FOOD_LAYER = "Food & drink"
+
+    fun restore(
+        savedLayers: Set<String>?,
+        migrationApplied: Boolean,
+        defaultLayers: Set<String>
+    ): Set<String> = when {
+        savedLayers == null -> defaultLayers
+        migrationApplied -> savedLayers
+        else -> savedLayers + FOOD_LAYER
+    }
+}
+
 internal object MapPlaceRenderPolicy {
     fun isVisible(kind: MapPlaceKind, zoom: Double, selectedLayers: Set<String>): Boolean {
         if (!zoom.isFinite() || zoom < 13.5) return false
