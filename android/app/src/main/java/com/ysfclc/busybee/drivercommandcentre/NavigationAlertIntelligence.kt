@@ -2,14 +2,17 @@ package com.ysfclc.busybee.drivercommandcentre
 
 import java.util.Locale
 
-enum class NavigationAlertKind(val label: String) {
-    POLICE_REPORTED("Police reported"),
-    SPEED_CAMERA_REPORTED("Speed camera reported"),
-    CRASH_REPORTED("Crash reported"),
-    ROAD_CLOSURE_REPORTED("Road closure reported"),
-    ROADWORKS_REPORTED("Roadworks reported"),
-    ROAD_HAZARD_REPORTED("Road hazard reported"),
-    CONGESTION_REPORTED("Traffic reported")
+enum class NavigationAlertKind(val label: String, val polishLabel: String) {
+    POLICE_REPORTED("Police reported", "Policja zgłoszona"),
+    SPEED_CAMERA_REPORTED("Speed camera reported", "Fotoradar zgłoszony"),
+    CRASH_REPORTED("Crash reported", "Wypadek zgłoszony"),
+    ROAD_CLOSURE_REPORTED("Road closure reported", "Zamknięcie drogi zgłoszone"),
+    ROADWORKS_REPORTED("Roadworks reported", "Roboty drogowe zgłoszone"),
+    ROAD_HAZARD_REPORTED("Road hazard reported", "Zagrożenie na drodze zgłoszone"),
+    CONGESTION_REPORTED("Traffic reported", "Utrudnienia w ruchu zgłoszone");
+
+    fun labelFor(language: String): String =
+        if (language.equals("pl", ignoreCase = true)) polishLabel else label
 }
 
 data class NavigationAlertSignal(
@@ -22,8 +25,9 @@ data class NavigationAlertSignal(
 )
 
 /**
- * Conservative first-pass classifier for explicitly enabled Waze/Google Maps
- * notification text. It never invents coordinates or upgrades a report to fact.
+ * Conservative classifier for explicitly enabled Waze/Google Maps notification text.
+ * English and Polish wording is recognised; evidence is retained and a report is
+ * never upgraded to a verified incident or assigned invented coordinates.
  */
 object NavigationAlertClassifier {
     fun classify(
@@ -34,7 +38,10 @@ object NavigationAlertClassifier {
     ): NavigationAlertSignal? {
         val source = sourceLabel.trim()
         val normalizedSource = source.lowercase(Locale.ROOT)
-        if (!normalizedSource.contains("waze") && !normalizedSource.contains("google maps")) return null
+        if (!normalizedSource.contains("waze") &&
+            !normalizedSource.contains("google maps") &&
+            !normalizedSource.contains("mapy google")
+        ) return null
 
         val evidence = listOf(title, body)
             .map { it.trim() }
@@ -45,19 +52,45 @@ object NavigationAlertClassifier {
         if (evidence.isBlank()) return null
         val text = evidence.lowercase(Locale.ROOT)
 
+        fun containsAny(vararg phrases: String): Boolean = phrases.any(text::contains)
+
         val kind = when {
-            (("police" in text) && "police station" !in text && "police department" !in text) ||
-                "speed trap" in text -> NavigationAlertKind.POLICE_REPORTED
-            "speed camera" in text || "camera ahead" in text -> NavigationAlertKind.SPEED_CAMERA_REPORTED
-            "accident" in text || "crash" in text || "collision" in text -> NavigationAlertKind.CRASH_REPORTED
-            "road closed" in text || "road closure" in text || "closed road" in text -> NavigationAlertKind.ROAD_CLOSURE_REPORTED
-            "roadwork" in text || "road works" in text || "construction" in text -> NavigationAlertKind.ROADWORKS_REPORTED
-            "hazard" in text || "object on road" in text || "vehicle stopped" in text -> NavigationAlertKind.ROAD_HAZARD_REPORTED
-            "traffic jam" in text || "heavy traffic" in text || "slow traffic" in text -> NavigationAlertKind.CONGESTION_REPORTED
+            containsAny("speed camera", "camera ahead", "fotoradar", "kamera odcinkowa") ->
+                NavigationAlertKind.SPEED_CAMERA_REPORTED
+            (containsAny("police", "policja", "patrol policji", "kontrola policji", "speed trap") &&
+                !containsAny("police station", "police department", "posterunek policji", "komenda policji", "komisariat")) ->
+                NavigationAlertKind.POLICE_REPORTED
+            containsAny("accident", "crash", "collision", "wypadek", "kolizja", "stłuczka", "stluczka") ->
+                NavigationAlertKind.CRASH_REPORTED
+            containsAny(
+                "road closed", "road closure", "closed road",
+                "zamknięta droga", "zamknieta droga", "droga zamknięta", "droga zamknieta"
+            ) -> NavigationAlertKind.ROAD_CLOSURE_REPORTED
+            containsAny(
+                "roadwork", "road works", "construction",
+                "roboty drogowe", "prace drogowe", "remont drogi", "utrudnienia drogowe"
+            ) -> NavigationAlertKind.ROADWORKS_REPORTED
+            containsAny(
+                "hazard", "object on road", "vehicle stopped",
+                "zagrożenie", "zagrozenie", "przeszkoda na drodze", "pojazd zatrzymany"
+            ) -> NavigationAlertKind.ROAD_HAZARD_REPORTED
+            containsAny(
+                "traffic jam", "heavy traffic", "slow traffic",
+                "korek", "korki", "duży ruch", "duzy ruch", "spowolnienie", "zator"
+            ) -> NavigationAlertKind.CONGESTION_REPORTED
             else -> return null
         }
-        val ahead = "ahead" in text || "up ahead" in text || "in front" in text
-        val headline = kind.label + if (ahead) " · ahead according to " + source else " · " + source
+
+        val ahead = containsAny("ahead", "up ahead", "in front", "przed tobą", "przed toba", "przed nami", "z przodu")
+        val language = Locale.getDefault().language
+        val label = kind.labelFor(language)
+        val qualifier = when {
+            language.equals("pl", ignoreCase = true) && ahead -> " · przed Tobą według "
+            language.equals("pl", ignoreCase = true) -> " · źródło: "
+            ahead -> " · ahead according to "
+            else -> " · "
+        }
+        val headline = label + qualifier + source
         return NavigationAlertSignal(
             source = source,
             kind = kind,
