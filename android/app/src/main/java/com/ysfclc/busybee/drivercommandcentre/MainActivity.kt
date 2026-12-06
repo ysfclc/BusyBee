@@ -911,6 +911,29 @@ class MainActivity : AppCompatActivity() {
         frame.addView(quickFilters,FrameLayout.LayoutParams(-1,dp(44),Gravity.TOP).apply {
             setMargins(dp(10),dp(91),dp(10),0)
         })
+        mapQuickFilters=quickFilters
+
+        val navBanner=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(15),dp(12),dp(16),dp(12))
+            background=rounded(palette.overlay,20)
+            elevation=dp(12).toFloat()
+            visibility=View.GONE
+        }
+        navBanner.addView(label("↗",30f,MINT,true).apply {
+            gravity=Gravity.CENTER
+            setPadding(0,0,dp(12),0)
+        },LinearLayout.LayoutParams(dp(42),dp(48)))
+        navigationInstruction=label("Continue along the highlighted route",15f,WHITE,true).apply {
+            maxLines=2
+            gravity=Gravity.CENTER_VERTICAL
+        }
+        navBanner.addView(navigationInstruction,LinearLayout.LayoutParams(0,-2,1f))
+        navigationTopChrome=navBanner
+        frame.addView(navBanner,FrameLayout.LayoutParams(-1,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(12),dp(12),dp(12),0)
+        })
 
         val searchPanel=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
@@ -993,13 +1016,6 @@ class MainActivity : AppCompatActivity() {
             visibility=View.GONE
         }
         bottom.addView(navigationStatus)
-        navigationInstruction=label("",13f,WHITE,true).apply {
-            setPadding(dp(1),0,0,dp(7))
-            maxLines=2
-            visibility=View.GONE
-        }
-        bottom.addView(navigationInstruction)
-
         routeActions=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
             gravity=Gravity.CENTER_VERTICAL
@@ -1027,6 +1043,12 @@ class MainActivity : AppCompatActivity() {
             setMargins(dp(10),0,dp(10),dp(9))
         })
         return frame
+    }
+
+    private fun setNavigationChrome(active:Boolean) {
+        mapTopChrome?.visibility=if(active) View.GONE else View.VISIBLE
+        mapQuickFilters?.visibility=if(active) View.GONE else View.VISIBLE
+        navigationTopChrome?.visibility=if(active) View.VISIBLE else View.GONE
     }
 
     private fun promptOtherPlatformCapture() {
