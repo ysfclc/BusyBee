@@ -1009,7 +1009,36 @@ class MainActivity : AppCompatActivity() {
         val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
         pulse.removeAllViews()
         if(pending.isEmpty()) {
-            pulse.visibility=View.GONE
+            val observedEvent=runCatching { SqliteProviderEventRepository(mirror).events(40) }.getOrDefault(emptyList())
+                .firstOrNull { event ->
+                    event.type==ProviderEventType.OFFER &&
+                        event.sourceMethod==SourceMethod.ANDROID_ACCESSIBILITY_UI &&
+                        !event.isStale(System.currentTimeMillis(),10*60*1000L)
+                }
+            val observedOffer=observedEvent?.payload as? ProviderEventPayload.Offer
+            if(observedEvent==null || observedOffer==null) {
+                pulse.visibility=View.GONE
+                return
+            }
+            val fareLabel=observedOffer.fare?.let { String.format(Locale.US,"%.2f %s",it.amount,it.currency) } ?: "Fare unknown"
+            val routeLabel=when {
+                !observedOffer.pickup.isNullOrBlank() && !observedOffer.destination.isNullOrBlank() -> "${observedOffer.pickup} → ${observedOffer.destination}"
+                !observedOffer.destination.isNullOrBlank() -> "Destination: ${observedOffer.destination}"
+                !observedOffer.pickup.isNullOrBlank() -> "Pickup: ${observedOffer.pickup}"
+                else -> "Offer details incomplete"
+            }
+            val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            text.addView(label(
+                "OFFER OBSERVED · ${observedEvent.provider.name} · UI SOURCE",
+                9f,MINT,true
+            ).apply { maxLines=1 })
+            text.addView(label(
+                "$fareLabel · $routeLabel · NOT RANKED (distance not resolved)",
+                9f,WHITE,false
+            ).apply { maxLines=2 })
+            pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
+            pulse.addView(action("REVIEW",true){showTab("WORK")},LinearLayout.LayoutParams(dp(92),dp(40)))
+            pulse.visibility=View.VISIBLE
             return
         }
         val ranked=runCatching {
