@@ -1,5 +1,6 @@
 package com.ysfclc.busybee.drivercommandcentre
 
+import android.location.Location
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
@@ -115,3 +116,12 @@ internal object NavigationLocationPolicy {
         return earthRadiusMeters * 2.0 * atan2(sqrt(haversine), sqrt(1.0 - haversine))
     }
 }
+
+internal fun Location.toNavigationLocationSample(): NavigationLocationSample =
+    NavigationLocationSample(
+        latitude = latitude,
+        longitude = longitude,
+        fixTimeMillis = time,
+        accuracyMeters = if (hasAccuracy()) accuracy.toDouble() else null,
+        speedMetersPerSecond = if (hasSpeed()) speed.toDouble() else null
+    )
