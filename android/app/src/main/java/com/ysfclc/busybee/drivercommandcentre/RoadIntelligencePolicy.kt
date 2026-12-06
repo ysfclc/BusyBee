@@ -8,17 +8,27 @@ import java.util.Locale
  * route. This is a mapped-OSM corridor lookup, not a live traffic feed.
  */
 internal object RoadIntelligencePolicy {
-    const val MAX_ROUTE_QUERY_CENTRES = 5
-    const val ROUTE_QUERY_RADIUS_METERS = 1200
+    const val MAX_ROUTE_QUERY_CENTRES = 8
+    const val ROUTE_QUERY_RADIUS_METERS = 1800
 
     fun queryCentres(routePoints: List<LatLng>, fallback: LatLng): List<LatLng> {
         if (routePoints.isEmpty()) return listOf(fallback)
         if (routePoints.size <= MAX_ROUTE_QUERY_CENTRES) return routePoints.distinctBy {
             coordinateKey(it)
         }
-        val last = routePoints.lastIndex
+        val cumulative = DoubleArray(routePoints.size)
+        for (index in 1 until routePoints.size) {
+            cumulative[index] = cumulative[index - 1] +
+                RoutePlanner.distanceMeters(routePoints[index - 1], routePoints[index])
+        }
+        val totalDistance = cumulative.last()
+        if (totalDistance <= 0.0) return listOf(routePoints.first())
         return (0 until MAX_ROUTE_QUERY_CENTRES).map { slot ->
-            routePoints[(slot.toDouble() * last / (MAX_ROUTE_QUERY_CENTRES - 1)).toInt()]
+            val target = totalDistance * slot / (MAX_ROUTE_QUERY_CENTRES - 1)
+            val index = cumulative.indexOfFirst { it >= target }.let {
+                if (it < 0) routePoints.lastIndex else it
+            }
+            routePoints[index]
         }.distinctBy { coordinateKey(it) }
     }
 
