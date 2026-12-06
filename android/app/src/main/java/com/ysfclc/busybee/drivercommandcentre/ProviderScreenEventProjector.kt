@@ -21,6 +21,7 @@ internal object ProviderScreenEventProjector {
         val provider = when (platform) {
             "Uber" -> ProviderId.UBER
             "Bolt" -> ProviderId.BOLT
+            "FreeNow" -> ProviderId.FREENOW
             else -> return null
         }
         val type = classify(observation) ?: return null
