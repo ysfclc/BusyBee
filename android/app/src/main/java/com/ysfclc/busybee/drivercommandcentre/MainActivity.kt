@@ -655,6 +655,16 @@ class MainActivity : AppCompatActivity() {
                         observations=observationsResult.getOrDefault(emptyList()),
                         notices=noticesResult.getOrDefault(emptyList()),
                         history=historyResult.getOrDefault(emptyList()),
+                        rankedOffers=OfferEngine.rank(
+                            offersResult.getOrDefault(emptyList()),
+                            num("cost_per_km",0.85),
+                            num("min_per_hour",35.0),
+                            num("max_pickup",8.0),
+                            num("min_rating",0.0)
+                        ),
+                        unrankedCurrencyCount=offersResult.getOrDefault(emptyList()).count {
+                            it.status.equals("pending",true) && !it.currency.equals("PLN",true)
+                        },
                         loadError=failures.takeIf { it.isNotEmpty() }?.joinToString(),
                         onRetry={ safeUiAction("reload Work data") { showTab("WORK") } },
                         onOpenOffer={ platform -> safeUiAction("open driver app") { openPlatform(platform) } },
