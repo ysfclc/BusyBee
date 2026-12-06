@@ -35,7 +35,8 @@ class DriverCommandStoreDowngradeTest {
                 fare = 24.5,
                 pickupKm = 1.2,
                 tripKm = 8.4,
-                durationMin = 22.0
+                durationMin = 22.0,
+                currency = "PLN"
             )
         )
         original.close()
@@ -49,7 +50,7 @@ class DriverCommandStoreDowngradeTest {
         )
         futureDb.execSQL("CREATE TABLE future_build_data(id INTEGER PRIMARY KEY, payload TEXT)")
         futureDb.execSQL("INSERT INTO future_build_data(payload) VALUES('keep-me')")
-        futureDb.version = 4
+        futureDb.version = 5
         futureDb.close()
 
         store = DriverCommandStore(context)
@@ -57,7 +58,8 @@ class DriverCommandStoreDowngradeTest {
 
         assertEquals(1, current.offers().size)
         assertEquals("bolt", current.offers().single().platform)
-        assertEquals(3, current.readableDatabase.version)
+        assertEquals("PLN", current.offers().single().currency)
+        assertEquals(4, current.readableDatabase.version)
 
         current.readableDatabase.rawQuery(
             "SELECT payload FROM future_build_data",
@@ -72,6 +74,37 @@ class DriverCommandStoreDowngradeTest {
         assertTrue(current.notices().isEmpty())
         assertTrue(current.items().isEmpty())
         assertTrue(current.whatsappGroups().isEmpty())
+    }
+
+
+    @Test
+    fun versionThreeOffersGainNullableCurrencyWithoutLosingExistingRows() {
+        val legacy = context.openOrCreateDatabase(
+            "busybee_command_centre.db",
+            Context.MODE_PRIVATE,
+            null
+        )
+        legacy.execSQL(
+            """CREATE TABLE offers(
+                id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
+                fare REAL NOT NULL, bonus REAL NOT NULL, pickup_km REAL NOT NULL, trip_km REAL NOT NULL,
+                duration_min REAL NOT NULL, passenger_rating REAL, captured_at INTEGER NOT NULL,
+                source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL)"""
+        )
+        legacy.execSQL(
+            """INSERT INTO offers(platform,pickup,destination,fare,bonus,pickup_km,trip_km,duration_min,
+               passenger_rating,captured_at,source,raw,status)
+               VALUES('uber','A','B',40,0,2,8,20,NULL,1700000000000,'legacy','', 'pending')"""
+        )
+        legacy.version = 3
+        legacy.close()
+
+        store = DriverCommandStore(context)
+        val offer = store!!.offers().single()
+        assertEquals(4, store!!.readableDatabase.version)
+        assertEquals("uber", offer.platform)
+        assertEquals(40.0, offer.fare, 0.0)
+        assertTrue(offer.currency == null)
     }
 
     @Test
