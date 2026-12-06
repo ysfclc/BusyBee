@@ -37,15 +37,15 @@ internal object ProviderTripStateReducer {
                 .sortedBy { it.occurredAtEpochMs ?: it.receivedAtEpochMs }
                 .forEach { event ->
                     val current = latest?.first
+                    val keepActiveTrip = event.type == ProviderEventType.OFFER_ACCEPTED && current == ProviderTripPhase.IN_PROGRESS
                     val nextPhase = when (event.type) {
-                        ProviderEventType.OFFER_ACCEPTED ->
-                            if (current == ProviderTripPhase.IN_PROGRESS) current else ProviderTripPhase.ACCEPTED
+                        ProviderEventType.OFFER_ACCEPTED -> if (keepActiveTrip) current else ProviderTripPhase.ACCEPTED
                         ProviderEventType.TRIP_STARTED -> ProviderTripPhase.IN_PROGRESS
                         ProviderEventType.TRIP_COMPLETED -> ProviderTripPhase.COMPLETED
                         ProviderEventType.TRIP_CANCELLED -> ProviderTripPhase.CANCELLED
                         else -> current
                     }
-                    if (nextPhase != null) latest = nextPhase to event
+                    if (nextPhase != null && !keepActiveTrip) latest = nextPhase to event
                 }
             val (phase, event) = latest ?: return@mapNotNull null
             val observedAt = event.occurredAtEpochMs ?: event.receivedAtEpochMs
