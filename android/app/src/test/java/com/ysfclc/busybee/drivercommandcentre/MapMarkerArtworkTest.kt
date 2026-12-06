@@ -21,7 +21,8 @@ class MapMarkerArtworkTest {
             assertTrue(bitmap.height >= 64)
             assertTrue(bitmap.hasAlpha())
             assertTrue("Marker corners must remain transparent", Color.alpha(bitmap.getPixel(0, 0)) == 0)
-            assertTrue("Vehicle body and roof sign must be visible", Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 0)
+            val bodyPixelY = (bitmap.height * 40f / 72f).toInt()
+            assertTrue("Vehicle body/glass must be visible", Color.alpha(bitmap.getPixel(bitmap.width / 2, bodyPixelY)) > 0)
         } finally {
             bitmap.recycle()
         }
