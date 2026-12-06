@@ -497,6 +497,7 @@ class MainActivity : AppCompatActivity() {
         val active=map ?: return
         eventMarkers.forEach { active.removeAnnotation(it) };eventMarkers.clear()
         placeMarkers.forEach { active.removeAnnotation(it) };placeMarkers.clear()
+        placeMarkerFeatures.clear()
         lastRenderedPlaceZoom=-1.0
         reportMarkers.forEach { active.removeAnnotation(it) };reportMarkers.clear()
         routeMarkers.forEach { active.removeAnnotation(it) };routeMarkers.clear()
