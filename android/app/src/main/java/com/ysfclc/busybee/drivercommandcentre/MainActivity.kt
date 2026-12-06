@@ -1832,6 +1832,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         navigating=true
+        mapStatus?.text="● NAVIGATION GPS ACTIVE"
         setNavigationPresentation(true)
         setMapWorkspaceExpanded(false)
         followLocation=true
@@ -1871,6 +1872,7 @@ class MainActivity : AppCompatActivity() {
         navigating=false
         setNavigationPresentation(false)
         val arrived=message.equals("You have arrived",ignoreCase=true)
+        mapStatus?.text=if(arrived)"● DESTINATION REACHED" else "● LOCATION LIVE"
         if(::driveSessionStore.isInitialized && activeRoute!=null) {
             if(arrived) driveSessionStore.markArrived() else driveSessionStore.markRoutePreview()
         }
