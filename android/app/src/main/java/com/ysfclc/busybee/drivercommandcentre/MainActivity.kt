@@ -144,6 +144,7 @@ class MainActivity : AppCompatActivity() {
     private val eventMarkers=mutableListOf<Marker>()
     private val placeMarkers=mutableListOf<Marker>()
     private val placeMarkerFeatures=linkedMapOf<Marker,MapPlaceFeature>()
+    private val mapMarkerActions=linkedMapOf<Marker,()->Unit>()
     private var mapPlaces:List<MapPlaceFeature> = emptyList()
     private var lastPlaceFetchCenter:LatLng? = null
     private var lastPlaceFetchAt=0L
@@ -293,9 +294,9 @@ class MainActivity : AppCompatActivity() {
                 CrashDiagnostics.record(this,"map:ready")
                 map=instance
                 instance.setOnMarkerClickListener { marker ->
-                    val feature=placeMarkerFeatures[marker]
-                    if(feature==null) false else {
-                        showMapPlaceDetails(feature)
+                    val action=mapMarkerActions[marker]
+                    if(action==null) false else {
+                        action.invoke()
                         true
                     }
                 }
@@ -524,6 +525,7 @@ class MainActivity : AppCompatActivity() {
         routePolyline?.let { active.removeAnnotation(it) };routePolyline=null
         driverMarker?.let { active.removeAnnotation(it) };driverMarker=null
         searchResultMarker?.let { active.removeAnnotation(it) };searchResultMarker=null
+        mapMarkerActions.clear()
     }
 
     private fun reloadMapStyle() {
@@ -1725,7 +1727,10 @@ class MainActivity : AppCompatActivity() {
             showMapSearchMessage("MAP IS STILL LOADING","Try again in a moment.")
             return
         }
-        searchResultMarker?.let { active.removeAnnotation(it) }
+        searchResultMarker?.let { marker ->
+            mapMarkerActions.remove(marker)
+            active.removeAnnotation(marker)
+        }
         val icon=IconFactory.getInstance(this).fromBitmap(
             MapIconArtwork.routeEndpoint(this,true,daylightPhase==DaylightPhase.NIGHT)
         )
@@ -1733,6 +1738,11 @@ class MainActivity : AppCompatActivity() {
             MarkerOptions().position(candidate.location).title(candidate.displayName)
                 .snippet("Place preview · OpenStreetMap / Nominatim").icon(icon)
         )
+        searchResultMarker?.let { marker ->
+            mapMarkerActions[marker]={
+                showMapDestinationDetails(candidate.displayName,"Place preview · OpenStreetMap / Nominatim",candidate.location,"SEARCH RESULT",allowSave=true)
+            }
+        }
         active.animateCamera(CameraUpdateFactory.newCameraPosition(
             CameraPosition.Builder().target(candidate.location).zoom(17.2)
                 .tilt(if(tilted)48.0 else 0.0).build()
@@ -1802,27 +1812,42 @@ class MainActivity : AppCompatActivity() {
         stopNavigation("Route ready",announce=false)
         setMapWorkspaceExpanded(true)
         routePolyline?.let { map?.removeAnnotation(it) }
-        routeMarkers.forEach { map?.removeAnnotation(it) };routeMarkers.clear()
+        routeMarkers.forEach { marker -> mapMarkerActions.remove(marker); map?.removeAnnotation(marker) };routeMarkers.clear()
         routePolyline=map?.addPolyline(PolylineOptions().addAll(plan.points).color(MINT).width(5f))
         activeRouteOrigin=origin
         val markerFactory=IconFactory.getInstance(this)
         val markerNight=daylightPhase==DaylightPhase.NIGHT
         val startIcon=markerFactory.fromBitmap(MapIconArtwork.routeEndpoint(this,false,markerNight))
         val destinationIcon=markerFactory.fromBitmap(MapIconArtwork.routeEndpoint(this,true,markerNight))
-        map?.addMarker(MarkerOptions().position(origin).title("Route starts here").icon(startIcon))?.let{routeMarkers.add(it)}
+        map?.addMarker(MarkerOptions().position(origin).title("Route starts here").icon(startIcon))?.let { marker ->
+            routeMarkers.add(marker)
+            mapMarkerActions[marker]={
+                showMapDestinationDetails("Route start","Start of the current BusyBee route",origin,"ROUTE START",allowSave=true)
+            }
+        }
         plan.intermediateStops.forEachIndexed { index,stop ->
             val stopIcon=markerFactory.fromBitmap(MapIconArtwork.routeEndpoint(this,true,markerNight))
             map?.addMarker(MarkerOptions().position(stop.location)
-                .title("Personal stop ${index+1}").snippet(stop.displayName).icon(stopIcon))?.let { routeMarkers.add(it) }
+                .title("Personal stop ${index+1}").snippet(stop.displayName).icon(stopIcon))?.let { marker ->
+                    routeMarkers.add(marker)
+                    mapMarkerActions[marker]={
+                        showMapDestinationDetails(stop.displayName,"Personal stop ${index+1} in your BusyBee route",stop.location,"ROUTE STOP",allowSave=true,onRemove={removeRouteStop(stop)})
+                    }
+                }
         }
-        map?.addMarker(MarkerOptions().position(plan.destination).title("Final destination").snippet(plan.destinationName).icon(destinationIcon))?.let{routeMarkers.add(it)}
+        map?.addMarker(MarkerOptions().position(plan.destination).title("Final destination").snippet(plan.destinationName).icon(destinationIcon))?.let { marker ->
+            routeMarkers.add(marker)
+            mapMarkerActions[marker]={
+                showMapDestinationDetails(plan.destinationName,"Final destination in your BusyBee route",plan.destination,"ROUTE DESTINATION",allowSave=true)
+            }
+        }
         activeRoute=plan
         driveSessionStore.saveRoute(plan,origin)
         restoredDriveSession=null
         startNavigationAction?.text="Start navigation"
         navigationStepIndex=0
         lastNavigationProgressMeters=0.0
-        searchResultMarker?.let { map?.removeAnnotation(it) };searchResultMarker=null
+        searchResultMarker?.let { marker -> mapMarkerActions.remove(marker); map?.removeAnnotation(marker) };searchResultMarker=null
         routeSummary?.text=String.format(
             Locale.US,"%s · %d stop(s) · %.1f km · %.0f min · no live traffic",
             kind,plan.intermediateStops.size,plan.distanceKm,plan.durationMinutes
@@ -2195,7 +2220,7 @@ class MainActivity : AppCompatActivity() {
         val zoom=active.cameraPosition.zoom
         if(!force && lastRenderedPlaceZoom>=0.0 && kotlin.math.abs(zoom-lastRenderedPlaceZoom)<0.25) return
         lastRenderedPlaceZoom=zoom
-        placeMarkers.forEach { active.removeAnnotation(it) }
+        placeMarkers.forEach { marker -> mapMarkerActions.remove(marker); active.removeAnnotation(marker) }
         placeMarkers.clear()
         placeMarkerFeatures.clear()
         val center=active.cameraPosition.target ?: KRAKOW
@@ -2211,49 +2236,72 @@ class MainActivity : AppCompatActivity() {
             )?.let { marker ->
                 placeMarkers.add(marker)
                 placeMarkerFeatures[marker]=feature
+                mapMarkerActions[marker]={showMapPlaceDetails(feature)}
             }
         }
     }
 
-    /** Opens a BusyBee-owned place panel; every mapped POI can become a real route destination. */
+    /** Opens one consistent destination panel for POIs, route markers, road events and reports. */
     private fun showMapPlaceDetails(feature:MapPlaceFeature) {
-        val candidate=DestinationCandidate(feature.label,feature.point)
-        showPlaceOnMap(candidate)
-        val panel=mapSearchPanel ?: return
-        val results=mapSearchResults ?: return
-        panel.visibility=View.VISIBLE
-        mapSearchTitle?.text=feature.kind.categoryLabel.uppercase(Locale.ROOT)+" · PLACE DETAILS"
-        results.removeAllViews()
+        showMapDestinationDetails(
+            title=feature.label,
+            detail=feature.detail.ifBlank { "OpenStreetMap place reference" },
+            point=feature.point,
+            sourceLabel=feature.kind.categoryLabel.uppercase(Locale.ROOT),
+            allowSave=true
+        )
+    }
 
+    private fun showMapDestinationDetails(
+        title:String,
+        detail:String,
+        point:LatLng,
+        sourceLabel:String,
+        allowSave:Boolean=false,
+        onRemove:(()->Unit)?=null
+    ) {
+        val candidate=DestinationCandidate(title,point)
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text=sourceLabel+" · DETAILS"
+        val results=mapSearchResults ?: return
+        results.removeAllViews()
         val identity=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(3),dp(10),dp(3),dp(12))
         }
-        identity.addView(label(feature.label,15f,palette.primaryText,true))
-        identity.addView(label(feature.detail.ifBlank { "OpenStreetMap place reference" },10f,palette.mutedText,false).apply {
+        identity.addView(label(title,15f,palette.primaryText,true))
+        identity.addView(label(detail,10f,palette.mutedText,false).apply {
             setPadding(0,dp(5),0,dp(5))
-            maxLines=4
+            maxLines=5
         })
         identity.addView(label(
-            String.format(Locale.US,"%.5f, %.5f",feature.point.latitude,feature.point.longitude),
+            String.format(Locale.US,"%.5f, %.5f",point.latitude,point.longitude),
             8f,palette.mutedText,false
         ))
         results.addView(identity)
         results.addView(action("GET DIRECTIONS",true) {
-            panel.visibility=View.GONE
-            val origin=lastLocation?.let { LatLng(it.latitude,it.longitude) } ?: feature.point
+            mapSearchPanel?.visibility=View.GONE
+            val origin=lastLocation?.let { LatLng(it.latitude,it.longitude) } ?: point
             calculateRouteOptions(candidate,origin)
         },LinearLayout.LayoutParams(-1,dp(44)).apply { topMargin=dp(5) })
-        results.addView(action("SAVE PLACE",false) {
-            val saved=SavedDestinationStore(this).save(candidate)
-            Toast.makeText(this,if(saved)"Place saved on this device" else "Already saved or invalid place",Toast.LENGTH_SHORT).show()
-        },LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(7) })
+        if(allowSave) {
+            results.addView(action("SAVE PLACE",false) {
+                val saved=SavedDestinationStore(this).save(candidate)
+                Toast.makeText(this,if(saved)"Place saved on this device" else "Already saved or invalid place",Toast.LENGTH_SHORT).show()
+            },LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(7) })
+        }
         results.addView(action("OPEN IN MAPS",false) {
             openExternalPlaceNavigation(candidate)
         },LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(7) })
-        mapStatus?.text="● PLACE SELECTED"
+        onRemove?.let { removeAction ->
+            results.addView(action("REMOVE FROM ROUTE",false) {
+                mapSearchPanel?.visibility=View.GONE
+                removeAction.invoke()
+            },LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(7) })
+        }
+        map?.animateCamera(CameraUpdateFactory.newLatLngZoom(point,17.0),350)
+        mapStatus?.text="● "+sourceLabel.uppercase(Locale.ROOT)+" SELECTED"
     }
-
     private fun openExternalPlaceNavigation(candidate:DestinationCandidate) {
         val label=Uri.encode(candidate.displayName)
         val uri=Uri.parse("google.navigation:q=${candidate.location.latitude},${candidate.location.longitude}($label)&mode=d")
@@ -2453,7 +2501,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderRoadEvents(){
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
         val active=map?:return
-        eventMarkers.forEach{active.removeAnnotation(it)};eventMarkers.clear()
+        eventMarkers.forEach{marker->mapMarkerActions.remove(marker);active.removeAnnotation(marker)};eventMarkers.clear()
         val factory=IconFactory.getInstance(this)
         val night=daylightPhase==DaylightPhase.NIGHT
         val eventIconCache=mutableMapOf<MapEventMarkerKind,Icon>()
@@ -2466,13 +2514,20 @@ class MainActivity : AppCompatActivity() {
                 val routeDistance=RoadIntelligencePolicy.routeDistanceMeters(e.point,routePoints)
                 val routeContext=routeDistance?.let{" · "+RoadIntelligencePolicy.routeDistanceLabel(it)}.orEmpty()
                 val routeTitle=if(routeDistance!=null && routeDistance<=1000.0)"NEAR ROUTE · "+e.title else e.title
-                active.addMarker(MarkerOptions().position(e.point).title(routeTitle).snippet(e.category+routeContext+" · "+e.detail+" · OpenStreetMap").icon(icon))?.let{eventMarkers.add(it)}
+                active.addMarker(MarkerOptions().position(e.point).title(routeTitle).snippet(e.category+routeContext+" · "+e.detail+" · OpenStreetMap").icon(icon))?.let { marker ->
+                    eventMarkers.add(marker)
+                    mapMarkerActions[marker]={showMapDestinationDetails(routeTitle,e.category+routeContext+" · "+e.detail+" · OpenStreetMap",e.point,e.category)}
+                }
             }
-        reportMarkers.forEach{active.removeAnnotation(it)};reportMarkers.clear()
+        reportMarkers.forEach{marker->mapMarkerActions.remove(marker);active.removeAnnotation(marker)};reportMarkers.clear()
         if(selectedLayers.contains("Driver reports")) {
             val reportIcon=factory.fromBitmap(MapIconArtwork.driverReport(this,night))
             commands.roadReports().forEach{r->
-                active.addMarker(MarkerOptions().position(LatLng(r.latitude,r.longitude)).title(r.category).snippet(r.description+" · Private driver report").icon(reportIcon))?.let{reportMarkers.add(it)}
+                val reportPoint=LatLng(r.latitude,r.longitude)
+                active.addMarker(MarkerOptions().position(reportPoint).title(r.category).snippet(r.description+" · Private driver report").icon(reportIcon))?.let { marker ->
+                    reportMarkers.add(marker)
+                    mapMarkerActions[marker]={showMapDestinationDetails(r.category,r.description+" · Private driver report",reportPoint,"PRIVATE REPORT")}
+                }
             }
         }
     }
