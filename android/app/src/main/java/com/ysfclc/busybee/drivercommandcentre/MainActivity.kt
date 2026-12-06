@@ -796,7 +796,7 @@ class MainActivity : AppCompatActivity() {
         mapWorkspaceExtra?.visibility=if(expanded)View.VISIBLE else View.GONE
         mapBottomChrome?.let { sheet ->
             sheet.layoutParams=sheet.layoutParams.apply {
-                height=dp(if(expanded)330 else 184)
+                height=dp(if(expanded)330 else if(navigating)232 else 184)
             }
             sheet.requestLayout()
         }
