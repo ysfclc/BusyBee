@@ -1344,7 +1344,14 @@ class MainActivity : AppCompatActivity() {
         controls.addView(threeDButton,LinearLayout.LayoutParams(dp(48),dp(44)).apply { bottomMargin=dp(4) })
         controls.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"Recenter on vehicle",true){
             followLocation=true
-            val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+            val fix=lastLocation?.takeIf {
+                NavigationLocationPolicy.shouldAccept(
+                    previous=null,
+                    candidate=it.toNavigationLocationSample(),
+                    nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+                    navigationMode=navigating
+                )
+            }
             if(fix!=null) updateDriverLocation(fix) else requestLocation()
         },LinearLayout.LayoutParams(dp(48),dp(46)))
         mapFloatingControls=controls
@@ -1943,7 +1950,7 @@ class MainActivity : AppCompatActivity() {
             NavigationLocationPolicy.shouldAccept(
                 previous=null,
                 candidate=it.toNavigationLocationSample(),
-                nowMillis=System.currentTimeMillis(),
+                nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
                 navigationMode=true
             )
         }
@@ -2612,7 +2619,7 @@ class MainActivity : AppCompatActivity() {
         val accepted=NavigationLocationPolicy.shouldAccept(
             previous=acceptedLocationSample,
             candidate=candidate,
-            nowMillis=System.currentTimeMillis(),
+            nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
             navigationMode=navigating
         )
         if(accepted) {
@@ -3847,11 +3854,11 @@ class MainActivity : AppCompatActivity() {
                     NavigationLocationPolicy.shouldAccept(
                         previous=null,
                         candidate=it.toNavigationLocationSample(),
-                        nowMillis=System.currentTimeMillis(),
-                        navigationMode=false
+                        nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+                        navigationMode=navigating
                     )
                 }?.let(::updateDriverLocation)
-                if(navigating || followLocation) startLocationUpdates()
+                if(selectedTab=="DRIVE") startLocationUpdates()
             }
         } catch(error:Exception) {
             CrashDiagnostics.recordStartupFailure(this,error)
