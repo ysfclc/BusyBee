@@ -2100,6 +2100,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateDriverLocation(location:Location) {
+        // This method is also called when the map style is reloaded and when the
+        // vehicle profile changes. Never let those replay paths bypass the live
+        // location gate or redraw a stale cached position.
+        val sample=location.toNavigationLocationSample()
+        val accepted=acceptedLocationSample
+        if(accepted==null || sample.fixElapsedRealtimeMs!=accepted.fixElapsedRealtimeMs) return
+        if(!NavigationLocationPolicy.shouldAccept(
+                previous=null,
+                candidate=sample,
+                nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+                navigationMode=navigating
+            )) {
+            if(navigating) mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
+            return
+        }
         lastLocation=location
         refreshMapNavigationAlert()
         if(!mapStyleState.isReady || isFinishing || isDestroyed) return
