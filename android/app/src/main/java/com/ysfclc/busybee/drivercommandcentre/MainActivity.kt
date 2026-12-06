@@ -107,6 +107,7 @@ class MainActivity : AppCompatActivity() {
     private val themedActions=java.util.WeakHashMap<TextView,Boolean>()
     private var mapTopChrome:LinearLayout?=null
     private var mapBottomChrome:LinearLayout?=null
+    private var mapOfferPulse:LinearLayout?=null
     private var mapWorkspaceExtra:View?=null
     private var mapSourceStatus:TextView?=null
     private var mapFloatingControls:View?=null
@@ -192,6 +193,7 @@ class MainActivity : AppCompatActivity() {
         override fun onReceive(context:Context?,intent:Intent?) {
             if(intent?.action==ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED) {
                 refreshMapNavigationAlert(force=true)
+                refreshMapOfferPulse()
             }
         }
     }
@@ -459,6 +461,7 @@ class MainActivity : AppCompatActivity() {
         mapSearchPanel?.background=rounded(palette.overlay,24)
         mapFloatingControls?.background=rounded(palette.overlay,22)
         mapReportAction?.background=rounded(palette.overlay,18)
+        mapOfferPulse?.background=rounded(palette.overlay,18)
         mapAlertSummary?.apply {
             setTextColor(palette.warning)
             background=rounded(palette.secondary,14)
@@ -475,6 +478,7 @@ class MainActivity : AppCompatActivity() {
         weatherText?.setTextColor(palette.mutedText)
         mapSummary?.setTextColor(palette.mutedText)
         routeSummary?.setTextColor(palette.primaryText)
+        refreshMapOfferPulse()
         navigationStatus?.setTextColor(palette.warning)
         navigationInstruction?.setTextColor(palette.primaryText)
     }
@@ -617,6 +621,7 @@ class MainActivity : AppCompatActivity() {
         }
         if(mapSelected) {
             updateMapSourceStatus()
+            refreshMapOfferPulse()
             screenHost.showMap()
             return
         }
@@ -652,6 +657,16 @@ class MainActivity : AppCompatActivity() {
                         observations=observationsResult.getOrDefault(emptyList()),
                         notices=noticesResult.getOrDefault(emptyList()),
                         history=historyResult.getOrDefault(emptyList()),
+                        rankedOffers=OfferEngine.rank(
+                            offersResult.getOrDefault(emptyList()),
+                            num("cost_per_km",0.85),
+                            num("min_per_hour",35.0),
+                            num("max_pickup",8.0),
+                            num("min_rating",0.0)
+                        ),
+                        unrankedCurrencyCount=offersResult.getOrDefault(emptyList()).count {
+                            it.status.equals("pending",true) && !it.currency.equals("PLN",true)
+                        },
                         loadError=failures.takeIf { it.isNotEmpty() }?.joinToString(),
                         onRetry={ safeUiAction("reload Work data") { showTab("WORK") } },
                         onOpenOffer={ platform -> safeUiAction("open driver app") { openPlatform(platform) } },
@@ -910,6 +925,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshMapOfferPulse() {
+        val pulse=mapOfferPulse ?: return
+        val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
+        pulse.removeAllViews()
+        if(pending.isEmpty()) {
+            pulse.visibility=View.GONE
+            return
+        }
+        val ranked=runCatching {
+            OfferEngine.rank(
+                pending,
+                num("cost_per_km",0.85),
+                num("min_per_hour",35.0),
+                num("max_pickup",8.0),
+                num("min_rating",0.0)
+            )
+        }.getOrDefault(emptyList())
+        val best=ranked.firstOrNull()
+        val unrankedCurrencyCount=pending.count { !it.currency.equals("PLN",true) }
+        val noMatchDetail=if(unrankedCurrencyCount>0) {
+            "$unrankedCurrencyCount offer(s) lack confirmed PLN currency · review details"
+        } else {
+            "No offer meets your saved rules · open Work to review"
+        }
+        val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        text.addView(label(
+            best?.let { "BEST STORED  ·  ${it.offer.platform.uppercase(Locale.ROOT)}  ·  ${String.format(Locale.US,"%.1f",it.netPerHour)} PLN/H" }
+                ?: "${pending.size} PENDING OFFERS  ·  COMPARISON INCOMPLETE",
+            9f,MINT,true
+        ).apply { maxLines=1 })
+        text.addView(label(
+            best?.let { "${it.offer.pickup.ifBlank { "Pickup unknown" }} → ${it.offer.destination.ifBlank { "Destination unknown" }}" }
+                ?: noMatchDetail,
+            9f,WHITE,false
+        ).apply { maxLines=1 })
+        pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
+        pulse.addView(action("COMPARE",true){showTab("WORK")},LinearLayout.LayoutParams(dp(92),dp(40)))
+        pulse.visibility=View.VISIBLE
+    }
+
     private fun updateMapSourceStatus() {
         val notificationAccess = notificationAccessEnabled()
         fun notificationState(label: String, packageName: String): String {
@@ -1093,6 +1148,19 @@ class MainActivity : AppCompatActivity() {
         mapReportAction=report
         frame.addView(report,FrameLayout.LayoutParams(dp(50),dp(50),Gravity.END or Gravity.BOTTOM).apply {
             setMargins(0,0,dp(12),dp(270))
+        })
+        val offerPulse=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(13),dp(9),dp(9),dp(9))
+            background=rounded(palette.overlay,18)
+            elevation=dp(9).toFloat()
+            visibility=View.GONE
+            setOnClickListener { showTab("WORK") }
+        }
+        mapOfferPulse=offerPulse
+        frame.addView(offerPulse,FrameLayout.LayoutParams(-1,dp(64),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(12),0,dp(72),dp(270))
         })
 
         val bottom=LinearLayout(this).apply {
@@ -2169,7 +2237,7 @@ class MainActivity : AppCompatActivity() {
             fun value(e:EditText)=e.text.toString().trim().replace(',','.').toDoubleOrNull()
             val f=value(fare);val pk=value(pickupKm);val tk=value(tripKm);val du=value(duration)
             if(f==null||pk==null||tk==null||du==null||f<0||pk<0||tk<0||du<=0){Toast.makeText(this,"Fare, distances and duration must be valid numbers.",Toast.LENGTH_LONG).show();return@setPositiveButton}
-            commands.saveOffer(DriverOffer(platform=platform.text.toString().ifBlank{"Other"},pickup=pickup.text.toString(),destination=destination.text.toString(),fare=f,bonus=value(bonus)?:0.0,pickupKm=pk,tripKm=tk,durationMin=du,passengerRating=value(rating),source=if(raw.isBlank())"manual" else "notification-review",raw=evidence.text.toString()))
+            commands.saveOffer(DriverOffer(platform=platform.text.toString().ifBlank{"Other"},pickup=pickup.text.toString(),destination=destination.text.toString(),fare=f,bonus=value(bonus)?:0.0,pickupKm=pk,tripKm=tk,durationMin=du,passengerRating=value(rating),source=if(raw.isBlank())"manual" else "notification-review",raw=evidence.text.toString(),currency="PLN"))
             showTab("OFFERS")
         }.show()
     }
@@ -3179,6 +3247,7 @@ class MainActivity : AppCompatActivity() {
                 sourceSignalReceiverRegistered=true
             }
             refreshMapNavigationAlert(force=true)
+            refreshMapOfferPulse()
             if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
             if(::locationManager.isInitialized) {
                 lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }?.let(::updateDriverLocation)

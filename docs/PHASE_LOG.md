@@ -390,3 +390,17 @@ Next verification:
 - Existing MapLibre attachment is retained by `TabScreenHost`; this increment does not intentionally recreate the map on tab changes.
 
 **Verification:** PR #40 validation run #797 passed on exact source `2d644540626f627a085f9222f3b923241d0d86d3`: actionlint, Rust domain tests, Rust Android native libraries, Android unit tests, owned plaintext-observer POC tests/build, signed release APK assembly, apksigner verification, SHA-256/provenance generation and PR artifact upload. The artifact is `busybee-pr-40-797`; it is a PR artifact, not the final main release. The squash merge is `be4d061ef06dd44963b24bb6e398c2bfc1410585`. Main release run #798 completed successfully on that exact source commit and published [build-798](https://github.com/ysfclc/BusyBee/releases/tag/build-798): signed release APK `0.1.798`, package `com.ysfclc.busybee.drivercommandcentre`, APK SHA-256 `753bdb3ce404898b2b50c0df19785d329faef862a438a0672fd869626c79ebf8`; `apksigner` verification passed. Target-phone install/visual/interaction acceptance remains pending. See [Drive cockpit increment](DRIVE_COCKPIT_INCREMENT_2026-12-06.md).
+
+
+## 2026-12-06 — Map-native offer intelligence increment
+
+**Status:** implementation committed to `feature/map-offer-intelligence-2026-12-06`; PR validation and device acceptance pending.
+
+- Added a map-native pending-offer pulse showing the current best comparable offer and a direct route into Work comparison.
+- Work Inbox now presents a transparent best-match and top-offer comparison using the existing saved decision rules.
+- Added explicit offer currency persistence. Only confirmed PLN offers are ranked against the PLN/km vehicle-cost assumption; unknown and foreign currency offers remain visible and unranked.
+- Added non-destructive SQLite v3 → v4 currency migration and downgrade recovery coverage. Existing rows are preserved; only historical `manual` and `notification-review` entries are backfilled to PLN because their input form explicitly labelled amounts PLN. Other historical capture/import rows remain unknown.
+- Manual/review offer entry explicitly labels the entered amount as PLN. Captured offer currency remains unknown unless explicitly confirmed by the review flow.
+- No provider automation, accept/decline control, cross-platform pausing, trip mutation or live provider adapter was added.
+
+**Verification boundary:** unit/Android/Rust CI and signed APK validation on this exact branch head are pending. Physical-device visual and interaction acceptance is also pending. See [Offer intelligence increment](OFFER_INTELLIGENCE_INCREMENT_2026-12-06.md).

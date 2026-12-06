@@ -19,7 +19,8 @@ data class DriverOffer(
     val capturedAt: Long = System.currentTimeMillis(),
     val source: String = "manual",
     val raw: String = "",
-    val status: String = "pending"
+    val status: String = "pending",
+    val currency: String? = null
 ) {
     val totalKm: Double get() = pickupKm + tripKm
 }
@@ -34,6 +35,9 @@ object OfferEngine {
         maximumPickupKm: Double,
         minimumPassengerRating: Double
     ): List<RankedOffer> = offers.mapNotNull { offer ->
+        // The saved vehicle-cost assumption is PLN/km. Unknown or foreign-currency
+        // offers remain visible for manual review but must never receive a PLN ranking.
+        if (!offer.currency.equals("PLN", ignoreCase = true)) return@mapNotNull null
         if (offer.status != "pending" || offer.pickupKm > maximumPickupKm) return@mapNotNull null
         if (minimumPassengerRating > 0 && (offer.passengerRating ?: 0.0) < minimumPassengerRating) return@mapNotNull null
         val net = offer.fare + offer.bonus - offer.totalKm * costPerKm
@@ -91,13 +95,13 @@ internal object NotificationFingerprint {
     }
 }
 
-class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "busybee_command_centre.db", null, 3) {
+class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "busybee_command_centre.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE offers(
             id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
             fare REAL NOT NULL, bonus REAL NOT NULL, pickup_km REAL NOT NULL, trip_km REAL NOT NULL,
             duration_min REAL NOT NULL, passenger_rating REAL, captured_at INTEGER NOT NULL,
-            source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL)""")
+            source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL, currency TEXT)""")
         db.execSQL("CREATE INDEX offers_status_time ON offers(status,captured_at DESC)")
         db.execSQL("""CREATE TABLE notices(
             id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT NOT NULL UNIQUE, platform TEXT NOT NULL,
@@ -124,6 +128,7 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
             }
         }
         if (oldVersion < 3) createWhatsAppWatchTables(db)
+        if (oldVersion < 4) ensureOffersCurrencyColumn(db)
     }
 
     /**
@@ -149,12 +154,34 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
             found
         }
 
+    private fun ensureOffersCurrencyColumn(db: SQLiteDatabase) {
+        if (!hasTable(db, "offers")) {
+            db.execSQL("""CREATE TABLE offers(
+                id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
+                fare REAL NOT NULL, bonus REAL NOT NULL, pickup_km REAL NOT NULL, trip_km REAL NOT NULL,
+                duration_min REAL NOT NULL, passenger_rating REAL, captured_at INTEGER NOT NULL,
+                source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL, currency TEXT)""")
+        } else if (!hasColumn(db, "offers", "currency")) {
+            db.execSQL("ALTER TABLE offers ADD COLUMN currency TEXT")
+        }
+        backfillExplicitPlnOfferCurrency(db)
+    }
+
+    private fun backfillExplicitPlnOfferCurrency(db: SQLiteDatabase) {
+        // Older manual/review entry fields were explicitly labelled Fare (PLN).
+        // Only those known acquisition paths can be safely backfilled; app captures
+        // and imported evidence remain unknown rather than receiving an inferred currency.
+        db.execSQL("UPDATE offers SET currency='PLN' WHERE currency IS NULL AND source IN ('manual','notification-review')")
+    }
+
     private fun ensureMinimumSchema(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS offers(
             id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
             fare REAL NOT NULL, bonus REAL NOT NULL, pickup_km REAL NOT NULL, trip_km REAL NOT NULL,
             duration_min REAL NOT NULL, passenger_rating REAL, captured_at INTEGER NOT NULL,
-            source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL)""")
+            source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL, currency TEXT)""")
+        if (!hasColumn(db, "offers", "currency")) db.execSQL("ALTER TABLE offers ADD COLUMN currency TEXT")
+        backfillExplicitPlnOfferCurrency(db)
         db.execSQL("CREATE INDEX IF NOT EXISTS offers_status_time ON offers(status,captured_at DESC)")
         db.execSQL("""CREATE TABLE IF NOT EXISTS notices(
             id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT NOT NULL UNIQUE, platform TEXT NOT NULL,
@@ -206,13 +233,14 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
             put("fare",o.fare); put("bonus",o.bonus); put("pickup_km",o.pickupKm); put("trip_km",o.tripKm)
             put("duration_min",o.durationMin); if(o.passengerRating==null) putNull("passenger_rating") else put("passenger_rating",o.passengerRating)
             put("captured_at",o.capturedAt); put("source",o.source); put("raw",o.raw); put("status",o.status)
+            if(o.currency==null) putNull("currency") else put("currency",o.currency.uppercase())
         }
         return writableDatabase.insertOrThrow("offers",null,v)
     }
     fun offers(limit:Int=100):List<DriverOffer> {
         val out=mutableListOf<DriverOffer>()
-        readableDatabase.rawQuery("SELECT id,platform,pickup,destination,fare,bonus,pickup_km,trip_km,duration_min,passenger_rating,captured_at,source,raw,status FROM offers ORDER BY captured_at DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
-            while(c.moveToNext()) out.add(DriverOffer(c.getLong(0),c.getString(1),c.getString(2)?: "",c.getString(3)?: "",c.getDouble(4),c.getDouble(5),c.getDouble(6),c.getDouble(7),c.getDouble(8),if(c.isNull(9)) null else c.getDouble(9),c.getLong(10),c.getString(11),c.getString(12)?: "",c.getString(13)))
+        readableDatabase.rawQuery("SELECT id,platform,pickup,destination,fare,bonus,pickup_km,trip_km,duration_min,passenger_rating,captured_at,source,raw,status,currency FROM offers ORDER BY captured_at DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+            while(c.moveToNext()) out.add(DriverOffer(c.getLong(0),c.getString(1),c.getString(2)?: "",c.getString(3)?: "",c.getDouble(4),c.getDouble(5),c.getDouble(6),c.getDouble(7),c.getDouble(8),if(c.isNull(9)) null else c.getDouble(9),c.getLong(10),c.getString(11),c.getString(12)?: "",c.getString(13),c.getString(14)))
         }
         return out
     }
