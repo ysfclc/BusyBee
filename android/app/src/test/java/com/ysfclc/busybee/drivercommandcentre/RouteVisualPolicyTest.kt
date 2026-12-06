@@ -7,8 +7,8 @@ import org.junit.Test
 class RouteVisualPolicyTest {
     @Test
     fun routeCasingAndActiveLineUseAReadableLayerHierarchy() {
-        assertEquals(12f, RouteVisualPolicy.CASING_WIDTH_DP)
-        assertEquals(5f, RouteVisualPolicy.ROUTE_WIDTH_DP)
+        assertEquals(12f, RouteVisualPolicy.CASING_WIDTH)
+        assertEquals(5f, RouteVisualPolicy.ROUTE_WIDTH)
         assertNotEquals(RouteVisualPolicy.CASING_WIDTH_DP, RouteVisualPolicy.ROUTE_WIDTH_DP)
     }
 
