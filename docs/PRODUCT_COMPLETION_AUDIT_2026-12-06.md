@@ -43,6 +43,7 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 
 - [ ] Verify FreeNow package identity from the installed app/catalogue before adding any hard-coded package mapping.
 - [ ] Add source capability reporting per provider: official API, notification, foreground accessibility observation, import or manual input. Never label partial capture as a verified connection.
+- [x] Project exact-package, package-scoped Uber/Bolt accessibility observations into the durable provider event ledger with source method, evidence fingerprint and missing-field completeness. Ambiguous trip screens remain observations; incomplete offers remain unranked.
 - [ ] Improve event lifecycle correlation for offers, accepted rides, active trips, completion and cancellation using durable IDs/evidence where available.
 - [ ] Build simultaneous offer comparison only from fresh, comparable, source-labelled offers; expose unknown currency, stale evidence and missing fields.
 - [ ] Investigate a safe competing-app workflow. Android public APIs do not grant BusyBee arbitrary force-stop authority; do not promise automatic pausing until a supported, policy-compliant mechanism is proven. Provide explicit user-confirmed handoff/fallback where automation is unavailable.
@@ -87,6 +88,14 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #818](https://github.com/ysfclc/BusyBee/actions/runs/47693239794).
 - Process-restored navigation requires explicit resume; provider active-trip state remains separate and unimplemented.
 
+## Released navigation-cockpit increment
+
+- PR #46 merged as `2db3d770532f9b6e90098007c769e1585f561c7b`.
+- Signed APK: [BusyBee build-821](https://github.com/ysfclc/BusyBee/releases/tag/build-821).
+- APK SHA-256: `75802bb4a535eb3194e3207679ef8d5b39aee761364e66078e6e6ade2aa1c669`.
+- Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #821](https://github.com/ysfclc/BusyBee/actions/runs/47694785389).
+- Physical-device navigation and vehicle-marker visual acceptance remain pending.
+
 ## Current increment
 
-The navigation cockpit replaces the Explore filter rail with a dedicated top turn prompt, direction glyph and live distance-to-turn label. It hides the offer pulse and search panel during guidance, keeps the bottom driver dock compact, and enlarges the taxi marker/roof light for better map visibility. UI tests cover prompt formatting and marker dimensions; physical-device visual acceptance remains pending.
+This increment connects package-scoped Uber/Bolt accessibility observations to the durable Provider Bridge event ledger. The map can surface a recent observed offer, but explicitly labels it as a UI observation and does not rank it while pickup/trip distance is unresolved. Explicit lifecycle phrases can produce accepted/started/completed/cancelled events; ambiguous screens remain observations. FreeNow, official provider APIs, a unified active-trip reducer and actual competing-app pause remain unimplemented.
