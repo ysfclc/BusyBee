@@ -130,7 +130,7 @@ internal object ProviderScreenEventProjector {
     }
 
     private val TRIP_DISTANCE_PATTERN = Regex(
-        "(?:trip|ride)\\s+distance|distance\\s+of\\s+(?:the\\s+)?trip|dystans\\s+(?:przejazdu|kursu)" +
+        "(?:(?:trip|ride)\\s+distance|distance\\s+of\\s+(?:the\\s+)?trip|dystans\\s+(?:przejazdu|kursu))" +
             "\\s*[:=–-]?\\s*([0-9]+(?:[,.][0-9]+)?)\\s*km",
         RegexOption.IGNORE_CASE
     )
