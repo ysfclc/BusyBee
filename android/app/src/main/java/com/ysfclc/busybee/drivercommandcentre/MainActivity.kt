@@ -983,7 +983,10 @@ class MainActivity : AppCompatActivity() {
         side.addView(threeDButton,LinearLayout.LayoutParams(dp(46),dp(42)).apply { bottomMargin=dp(8) })
         side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"My location",true){
             followLocation=true
-            val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+            val fix=lastLocation?.takeIf {
+            System.currentTimeMillis()-it.time in 0..120000L &&
+                (it.provider!=LocationManager.GPS_PROVIDER || !it.hasAccuracy() || it.accuracy<=45f)
+        }
             if(fix!=null) updateDriverLocation(fix) else requestLocation()
         },LinearLayout.LayoutParams(dp(46),dp(46)))
         side.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.REPORT),"Report road issue",false){
@@ -1796,7 +1799,6 @@ class MainActivity : AppCompatActivity() {
             val providers=when {
                 fine && LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
                 LocationManager.NETWORK_PROVIDER in available -> listOf(LocationManager.NETWORK_PROVIDER)
-                fine && LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
                 else -> emptyList()
             }
             if(providers.isEmpty()) {
@@ -1806,7 +1808,10 @@ class MainActivity : AppCompatActivity() {
             }
             providers.forEach { provider ->
                 val cached=locationManager.getLastKnownLocation(provider)
-                if(cached!=null && System.currentTimeMillis()-cached.time in 0..300000L && (lastLocation==null || cached.time>lastLocation!!.time)) {
+                val accurateEnough=cached!=null && (!navigating || cached.provider!=LocationManager.GPS_PROVIDER ||
+                    !cached.hasAccuracy() || cached.accuracy<=45f)
+                if(cached!=null && accurateEnough && System.currentTimeMillis()-cached.time in 0..300000L &&
+                    (lastLocation==null || cached.time>lastLocation!!.time)) {
                     lastLocation=cached
                     updateDriverLocation(cached)
                 }
