@@ -647,7 +647,7 @@ class MainActivity : AppCompatActivity() {
         val clean=query.trim()
         if(clean.isBlank()) { Toast.makeText(this,"Search for a place or address first.",Toast.LENGTH_SHORT).show(); return }
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
-        val near=fix?.let { LatLng(it.latitude,it.longitude) }
+        val near=map?.cameraPosition?.target ?: fix?.let { LatLng(it.latitude,it.longitude) }
         routeSummary?.text="Searching places near your map…"
         routeSummary?.visibility=View.VISIBLE
         worker.execute {
