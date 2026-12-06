@@ -1483,8 +1483,66 @@ class MainActivity : AppCompatActivity() {
         addStopMode=true
         routeDestinationInput?.setText("")
         routeDestinationInput?.hint="Search for a stop"
-        showMapSearchMessage("ADD A PERSONAL STOP","Choose a place to insert before ${route.destinationName.substringBefore(",")}. This changes BusyBee navigation only, not a provider booking.")
+        showJourneyStops(route)
         routeDestinationInput?.requestFocus()
+    }
+
+    private fun showJourneyStops(route:RoutePlan) {
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text="JOURNEY · ${route.intermediateStops.size} STOPS"
+        val results=mapSearchResults ?: return
+        results.removeAllViews()
+        results.addView(label(
+            "Search above to add a personal waypoint before the final destination. These stops change BusyBee navigation only, not a provider-managed ride.",
+            9f,MUTED,false
+        ).apply { setPadding(dp(3),dp(8),dp(3),dp(10)) })
+        if(route.intermediateStops.isEmpty()) {
+            results.addView(label("No intermediate stops yet.",10f,WHITE,false)
+                .apply { setPadding(dp(3),dp(8),dp(3),dp(8)) })
+        }
+        route.intermediateStops.forEachIndexed { index,stop ->
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(2),dp(8),dp(2),dp(8))
+            }
+            row.addView(label("${index+1}. ${stop.displayName.substringBefore(",")}",10f,WHITE,true),
+                LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action("Remove",false){removeRouteStop(stop)},
+                LinearLayout.LayoutParams(dp(76),dp(36)))
+            results.addView(row)
+            results.addView(divider())
+        }
+        results.addView(label("FINAL · ${route.destinationName.substringBefore(",")}",9f,MINT,true)
+            .apply { setPadding(dp(3),dp(12),dp(3),dp(8)) })
+    }
+
+    private fun removeRouteStop(stop:DestinationCandidate) {
+        val route=activeRoute ?: return
+        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val origin=fix?.let { LatLng(it.latitude,it.longitude) }
+        if(origin==null) {
+            showMapSearchMessage("WAITING FOR GPS","A fresh GPS fix is needed to update the route.")
+            requestLocation()
+            return
+        }
+        val remaining=route.intermediateStops.filterNot {
+            RoutePlanner.distanceMeters(it.location,stop.location)<10.0
+        } + DestinationCandidate(route.destinationName,route.destination)
+        showMapSearchMessage("UPDATING YOUR JOURNEY","Removing ${stop.displayName.substringBefore(",")}…")
+        worker.execute {
+            try {
+                val updated=RoutePlanner.planThroughCoordinates(origin,remaining)
+                uiCallbacks.post {
+                    displayRoute(updated,origin,"UPDATED ROUTE")
+                    Toast.makeText(this,"Stop removed from your BusyBee route",Toast.LENGTH_SHORT).show()
+                }
+            } catch(error:Exception) {
+                uiCallbacks.post {
+                    showMapSearchMessage("STOP NOT REMOVED",error.message?.take(150) ?: "Check the connection and try again.")
+                }
+            }
+        }
     }
 
     private fun addRouteStop(candidate:DestinationCandidate) {
