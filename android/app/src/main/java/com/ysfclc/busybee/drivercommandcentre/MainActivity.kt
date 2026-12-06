@@ -1073,6 +1073,12 @@ class MainActivity : AppCompatActivity() {
         }
         if(mapStyleState.isReady) renderMapPlaces(force=true)
         mapNearbyBadge?.visibility=if(active)View.GONE else View.VISIBLE
+        mapAlertSummary?.apply {
+            maxLines=NavigationCockpitLayoutPolicy.alertSummaryMaxLines(active)
+            ellipsize=android.text.TextUtils.TruncateAt.END
+            textSize=if(active)10.5f else 10f
+            setPadding(dp(11),dp(if(active)5 else 9),dp(11),dp(if(active)5 else 9))
+        }
         navigationStatus?.setTextColor(if(active)palette.accent else palette.warning)
         navigationStatus?.textSize=if(active)14f else 9f
         routeSummary?.textSize=if(active)18f else 12f
@@ -1387,6 +1393,7 @@ class MainActivity : AppCompatActivity() {
         navigationTopDistance=label("FOLLOW ROUTE",14f,palette.accent,true)
         navigationTopInstruction=label("Continue along the highlighted route.",20f,palette.primaryText,true).apply {
             maxLines=2
+            ellipsize=android.text.TextUtils.TruncateAt.END
             setPadding(0,dp(3),0,0)
         }
         promptText.addView(navigationTopDistance)
