@@ -2619,12 +2619,64 @@ class MainActivity : AppCompatActivity() {
                     }, LinearLayout.LayoutParams(dp(72), dp(34)))
                     list.addView(uiRow)
                 } else if (ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
-                    list.addView(action("MANAGE GROUPS", false) {
-                        showTab("DRIVER HUB")
-                    }, LinearLayout.LayoutParams(-1, dp(34)).apply {
-                        leftMargin = dp(48)
-                        bottomMargin = dp(6)
-                    })
+                    val groupPanel = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(48), dp(3), 0, dp(9))
+                    }
+                    val groups = commands.whatsappGroups().filter { it.packageName == packageName }
+                    groupPanel.addView(label("DISCOVERED GROUPS · " + groups.size, 9f, MINT, true))
+                    groupPanel.addView(label(
+                        if (notificationsOn) "Group discovery is enabled. Message previews are saved only for groups individually switched on."
+                        else "Enable this WhatsApp source to discover notification-visible groups. Existing group data remains on this device.",
+                        8f, MUTED, false
+                    ).apply { setPadding(0, dp(3), 0, dp(6)) })
+                    if (groups.isEmpty()) {
+                        groupPanel.addView(label("No groups discovered yet. WhatsApp must expose a group notification to Android.", 8f, MUTED, false))
+                    } else {
+                        val groupActions = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        groupActions.addView(action("PAUSE ALL", false) {
+                            groups.filter { it.trackingEnabled }.forEach { commands.setWhatsAppGroupTracking(it.id, false) }
+                            showTab("SOURCES")
+                        }, LinearLayout.LayoutParams(0, dp(34), 1f))
+                        groupActions.addView(action("CLEAR DATA", false) {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Clear WhatsApp group data?")
+                                .setMessage("Delete all discovered groups and saved message previews for this WhatsApp app? This cannot be undone.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    groups.forEach { commands.deleteWhatsAppGroup(it.id) }
+                                    showTab("SOURCES")
+                                }.show()
+                        }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(6) })
+                        groupPanel.addView(groupActions)
+                        groups.forEach { group ->
+                            val groupRow = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setPadding(0, dp(6), 0, dp(6))
+                            }
+                            val groupInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                            groupInfo.addView(label(group.title, 9f, WHITE, true).apply { maxLines = 1 })
+                            groupInfo.addView(label(
+                                (if (group.trackingEnabled) "PREVIEWS ON" else "OFF") + " · " +
+                                    group.capturedMessages + " saved · seen " + dateTime(group.lastSeenAt),
+                                7f, if (group.trackingEnabled) MINT else MUTED, false
+                            ).apply { setPadding(0, dp(2), 0, 0); maxLines = 1 })
+                            groupRow.addView(groupInfo, LinearLayout.LayoutParams(0, -2, 1f))
+                            groupRow.addView(action(if (group.trackingEnabled) "PAUSE" else "TRACK", group.trackingEnabled) {
+                                commands.setWhatsAppGroupTracking(group.id, !group.trackingEnabled)
+                                showTab("SOURCES")
+                            }, LinearLayout.LayoutParams(dp(72), dp(32)))
+                            groupRow.addView(action("VIEW", false) {
+                                openWhatsAppGroup(group)
+                            }, LinearLayout.LayoutParams(dp(58), dp(32)).apply { marginStart = dp(4) })
+                            groupPanel.addView(groupRow)
+                        }
+                    }
+                    list.addView(groupPanel)
                 }
                 list.addView(divider())
             }
