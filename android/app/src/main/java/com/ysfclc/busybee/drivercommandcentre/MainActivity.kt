@@ -1293,8 +1293,8 @@ class MainActivity : AppCompatActivity() {
         stopNavigationAction=stopAction
         routeActions?.addView(startAction)
         routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
-        routeActions?.addView(action("Add stop",false){beginAddStop()},
-            LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(6) }).also { addStopAction=it as? TextView }
+        addStopAction=action("Add stop",false){beginAddStop()}
+        routeActions?.addView(addStopAction,LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(6) })
         routeActions?.addView(action("Open Maps",false){openExternalNavigation()},
             LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(6) })
         bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(5) })
