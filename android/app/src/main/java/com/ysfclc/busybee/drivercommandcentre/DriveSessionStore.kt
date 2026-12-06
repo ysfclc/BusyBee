@@ -99,8 +99,9 @@ class DriveSessionStore(
         val decoded = preferences.getString(KEY, null)?.let(DriveSessionCodec::decode) ?: return null
         val phase = preferences.getString(PHASE_KEY, decoded.phase.name)
             ?.let { runCatching { DriveSessionPhase.valueOf(it) }.getOrNull() } ?: decoded.phase
-        val progress = preferences.getString(PROGRESS_KEY, null)?.toDoubleOrNull()
-            ?.takeIf { it.isFinite() && it >= 0.0 } ?: decoded.progressMeters
+        val maxProgress = (decoded.route.distanceKm * 1000.0).coerceAtLeast(0.0)
+        val progress = (preferences.getString(PROGRESS_KEY, null)?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 } ?: decoded.progressMeters).coerceAtMost(maxProgress)
         return decoded.copy(
             phase = phase,
             progressMeters = progress,
