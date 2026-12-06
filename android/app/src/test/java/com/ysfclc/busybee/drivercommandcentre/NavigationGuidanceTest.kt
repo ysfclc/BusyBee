@@ -41,3 +41,10 @@ class NavigationGuidanceTest {
         )
     }
 }
+
+    @Test
+    fun noisyGpsCannotMoveNavigationProgressBackwards() {
+        assertEquals(520.0, NavigationGuidance.monotonicProgress(520.0, 488.0), 0.0)
+        assertEquals(545.0, NavigationGuidance.monotonicProgress(520.0, 545.0), 0.0)
+        assertEquals(0.0, NavigationGuidance.monotonicProgress(-1.0, -4.0), 0.0)
+    }
