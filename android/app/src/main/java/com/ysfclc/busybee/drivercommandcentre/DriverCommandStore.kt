@@ -128,9 +128,7 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
             }
         }
         if (oldVersion < 3) createWhatsAppWatchTables(db)
-        if (oldVersion < 4 && !hasColumn(db, "offers", "currency")) {
-            db.execSQL("ALTER TABLE offers ADD COLUMN currency TEXT")
-        }
+        if (oldVersion < 4) ensureOffersCurrencyColumn(db)
     }
 
     /**
@@ -156,6 +154,17 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
             found
         }
 
+    private fun ensureOffersCurrencyColumn(db: SQLiteDatabase) {
+        if (!hasTable(db, "offers")) {
+            db.execSQL("""CREATE TABLE offers(
+                id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
+                fare REAL NOT NULL, bonus REAL NOT NULL, pickup_km REAL NOT NULL, trip_km REAL NOT NULL,
+                duration_min REAL NOT NULL, passenger_rating REAL, captured_at INTEGER NOT NULL,
+                source TEXT NOT NULL, raw TEXT, status TEXT NOT NULL, currency TEXT)""")
+        } else if (!hasColumn(db, "offers", "currency")) {
+            db.execSQL("ALTER TABLE offers ADD COLUMN currency TEXT")
+        }
+    }
     private fun ensureMinimumSchema(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS offers(
             id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT NOT NULL, pickup TEXT, destination TEXT,
