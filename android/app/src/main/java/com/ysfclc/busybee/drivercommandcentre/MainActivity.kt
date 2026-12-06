@@ -1372,8 +1372,8 @@ class MainActivity : AppCompatActivity() {
         val (iconKey,icon)=vehicleMarkerIcon()
         val marker=driverMarker
         if(marker!=null) {
-            marker.position=point
             if(lastVehicleIconKey!=iconKey) marker.icon=icon
+            animateVehicleMarker(marker,point,if(navigating)880L else 650L)
         } else {
             driverMarker=map?.addMarker(
                 MarkerOptions().position(point).title("Your vehicle")
@@ -1388,6 +1388,25 @@ class MainActivity : AppCompatActivity() {
         }
         centeredOnFirstFix=true
         if(navigating) updateNavigation(location)
+    }
+
+    private fun animateVehicleMarker(marker:Marker,target:LatLng,durationMs:Long) {
+        val start=marker.position
+        if(RoutePlanner.distanceMeters(start,target)<0.6) return
+        vehiclePositionAnimator?.cancel()
+        val animator=ValueAnimator.ofFloat(0f,1f).apply {
+            duration=durationMs.coerceIn(350L,950L)
+            interpolator=LinearInterpolator()
+            addUpdateListener { frame ->
+                if(driverMarker===marker) {
+                    marker.position=NavigationCameraMath.interpolate(
+                        start,target,(frame.animatedValue as Float).toDouble()
+                    )
+                }
+            }
+        }
+        vehiclePositionAnimator=animator
+        animator.start()
     }
 
     private fun vehicleMarkerIcon():Pair<String,Icon> {
@@ -1422,18 +1441,31 @@ class MainActivity : AppCompatActivity() {
      * to the centre of a flat overview map.
      */
     private fun updateNavigationCamera(location:Location) {
+        val active=map ?: return
+        val now=SystemClock.elapsedRealtime()
+        val elapsed=if(lastNavigationCameraAt==0L)760L else (now-lastNavigationCameraAt).coerceIn(420L,1_100L)
+        if(lastNavigationCameraAt!=0L && now-lastNavigationCameraAt<420L) return
+        lastNavigationCameraAt=now
+
         val point=LatLng(location.latitude,location.longitude)
-        val previousBearing=map?.cameraPosition?.bearing ?: 0.0
+        val previousBearing=active.cameraPosition?.bearing ?: 0.0
         val bearing=if(location.hasBearing() && location.speed>1.0f) {
-            NavigationCameraMath.smoothBearing(smoothedNavigationBearing ?: previousBearing,location.bearing.toDouble())
-                .also { smoothedNavigationBearing=it }
+            NavigationCameraMath.smoothBearing(
+                smoothedNavigationBearing ?: previousBearing,
+                location.bearing.toDouble(),
+                NavigationCameraMath.bearingSmoothingWeight(location.speed)
+            ).also { smoothedNavigationBearing=it }
         } else smoothedNavigationBearing ?: previousBearing
-        val cameraTarget=if(navigating && tilted) NavigationCameraMath.aheadOf(point,bearing,if(location.speed>2.0f)48.0 else 26.0) else point
-        val zoom=if(navigating)18.2 else 15.5
+        val speed=location.speed.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val cameraTarget=if(navigating && tilted) {
+            NavigationCameraMath.aheadOf(point,bearing,NavigationCameraMath.lookAheadMeters(speed))
+        } else point
+        val zoom=if(navigating) NavigationCameraMath.navigationZoom(speed) else 15.5
         val tilt=if(navigating && tilted)58.0 else if(tilted)42.0 else 0.0
-        map?.animateCamera(CameraUpdateFactory.newCameraPosition(
+        val duration=if(navigating)NavigationCameraMath.cameraAnimationDurationMs(elapsed).toInt() else 650
+        active.animateCamera(CameraUpdateFactory.newCameraPosition(
             CameraPosition.Builder().target(cameraTarget).zoom(zoom).bearing(bearing).tilt(tilt).build()
-        ),650)
+        ),duration)
     }
 
     /**
