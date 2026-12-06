@@ -158,6 +158,8 @@ class MainActivity : AppCompatActivity() {
     private var stopNavigationAction:TextView?=null
     private var routeDestinationInput:EditText?=null
     private var activeRoute:RoutePlan?=null
+    private var addStopAction:TextView?=null
+    private var addStopMode=false
     private var driverMarker:Marker?=null
     private var followLocation=false
     private var centeredOnFirstFix=false
@@ -1101,9 +1103,11 @@ class MainActivity : AppCompatActivity() {
         }
         mapSearchTitle=label("PLACES NEAR YOU",10f,MINT,true)
         searchHeader.addView(mapSearchTitle,LinearLayout.LayoutParams(0,-2,1f))
+        searchHeader.addView(action("Saved",false){showSavedDestinations()},
+            LinearLayout.LayoutParams(dp(68),dp(36)))
         searchHeader.addView(action("Close",false){
             mapSearchPanel?.visibility=View.GONE
-        },LinearLayout.LayoutParams(dp(68),dp(36)))
+        },LinearLayout.LayoutParams(dp(58),dp(36)))
         searchPanel.addView(searchHeader)
         val resultsScroll=ScrollView(this).apply {
             isVerticalScrollBarEnabled=false
@@ -1289,8 +1293,10 @@ class MainActivity : AppCompatActivity() {
         stopNavigationAction=stopAction
         routeActions?.addView(startAction)
         routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
+        routeActions?.addView(action("Add stop",false){beginAddStop()},
+            LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(6) }).also { addStopAction=it as? TextView }
         routeActions?.addView(action("Open Maps",false){openExternalNavigation()},
-            LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
+            LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(6) })
         bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(5) })
         // A map-native workspace dock replaces the conventional bottom tab bar on Drive.
         // These are real destinations, not decorative shortcuts, and preserve map state
@@ -1415,12 +1421,103 @@ class MainActivity : AppCompatActivity() {
             row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
             row.addView(action("Preview",false) {
                 showPlaceOnMap(candidate)
-            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(5) })
-            row.addView(action("Route",true) {
-                calculateRouteOptions(candidate,origin)
-            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(5) })
+            },LinearLayout.LayoutParams(dp(62),dp(38)).apply { marginStart=dp(4) })
+            row.addView(action("Save",false) {
+                val saved=SavedDestinationStore(this).save(candidate)
+                Toast.makeText(this,if(saved)"Place saved on this device" else "Already saved or invalid place",Toast.LENGTH_SHORT).show()
+            },LinearLayout.LayoutParams(dp(54),dp(38)).apply { marginStart=dp(4) })
+            row.addView(action(if(addStopMode)"Add stop" else "Route",true) {
+                if(addStopMode) addRouteStop(candidate) else calculateRouteOptions(candidate,origin)
+            },LinearLayout.LayoutParams(dp(72),dp(38)).apply { marginStart=dp(4) })
             results.addView(row)
             results.addView(divider())
+        }
+    }
+
+    private fun showSavedDestinations() {
+        val saved=SavedDestinationStore(this).all()
+        mapSearchPanel?.visibility=View.VISIBLE
+        mapSearchTitle?.text="SAVED PLACES · ${saved.size}"
+        val results=mapSearchResults ?: return
+        results.removeAllViews()
+        if(saved.isEmpty()) {
+            results.addView(label("No saved places yet. Search for a business or address and tap Save.",10f,MUTED,false)
+                .apply { setPadding(dp(3),dp(16),dp(3),dp(16)) })
+            return
+        }
+        saved.forEach { place ->
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(2),dp(9),dp(2),dp(9))
+            }
+            val name=label(place.displayName.substringBefore(",").trim(),11f,WHITE,true)
+            row.addView(name,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action("Preview",false){showPlaceOnMap(place)},
+                LinearLayout.LayoutParams(dp(62),dp(36)))
+            row.addView(action(if(addStopMode)"Add" else "Route",true){
+                if(addStopMode) addRouteStop(place) else {
+                    val origin=lastLocation?.let { LatLng(it.latitude,it.longitude) } ?: map?.cameraPosition?.target
+                    if(origin!=null) calculateRouteOptions(place,origin)
+                }
+            },LinearLayout.LayoutParams(dp(62),dp(36)).apply { marginStart=dp(4) })
+            row.addView(action("×",false){
+                SavedDestinationStore(this).remove(place)
+                showSavedDestinations()
+            },LinearLayout.LayoutParams(dp(36),dp(36)).apply { marginStart=dp(4) })
+            results.addView(row)
+            results.addView(divider())
+        }
+    }
+
+    private fun beginAddStop() {
+        val route=activeRoute
+        if(route==null) {
+            Toast.makeText(this,"Plan a destination first.",Toast.LENGTH_SHORT).show()
+            return
+        }
+        if(route.intermediateStops.size>=5) {
+            Toast.makeText(this,"This route already has the maximum number of stops.",Toast.LENGTH_LONG).show()
+            return
+        }
+        addStopMode=true
+        routeDestinationInput?.setText("")
+        routeDestinationInput?.hint="Search for a stop"
+        showMapSearchMessage("ADD A PERSONAL STOP","Choose a place to insert before ${route.destinationName.substringBefore(",")}. This changes BusyBee navigation only, not a provider booking.")
+        routeDestinationInput?.requestFocus()
+    }
+
+    private fun addRouteStop(candidate:DestinationCandidate) {
+        val route=activeRoute ?: return
+        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val origin=fix?.let { LatLng(it.latitude,it.longitude) }
+        if(origin==null) {
+            showMapSearchMessage("WAITING FOR GPS","A fresh GPS fix is needed to update the route.")
+            requestLocation()
+            return
+        }
+        val destinations=route.intermediateStops + candidate + DestinationCandidate(route.destinationName,route.destination)
+        if(destinations.size>6) {
+            Toast.makeText(this,"A route can contain at most five intermediate stops.",Toast.LENGTH_LONG).show()
+            return
+        }
+        addStopMode=false
+        routeDestinationInput?.hint="Search a place or destination"
+        showMapSearchMessage("UPDATING YOUR JOURNEY","Adding ${candidate.displayName.substringBefore(",")} before the final destination…")
+        worker.execute {
+            try {
+                val updated=RoutePlanner.planThroughCoordinates(origin,destinations)
+                uiCallbacks.post {
+                    routeDestinationInput?.setText("")
+                    displayRoute(updated,origin,"UPDATED ROUTE")
+                    Toast.makeText(this,"Stop added to your BusyBee route",Toast.LENGTH_SHORT).show()
+                }
+            } catch(error:Exception) {
+                uiCallbacks.post {
+                    addStopMode=true
+                    showMapSearchMessage("STOP NOT ADDED",error.message?.take(150) ?: "Check the connection and try again.")
+                }
+            }
         }
     }
 
@@ -1515,12 +1612,20 @@ class MainActivity : AppCompatActivity() {
         val startIcon=markerFactory.fromBitmap(MapIconArtwork.routeEndpoint(this,false,markerNight))
         val destinationIcon=markerFactory.fromBitmap(MapIconArtwork.routeEndpoint(this,true,markerNight))
         map?.addMarker(MarkerOptions().position(origin).title("Route starts here").icon(startIcon))?.let{routeMarkers.add(it)}
-        map?.addMarker(MarkerOptions().position(plan.destination).title("Destination").snippet(plan.destinationName).icon(destinationIcon))?.let{routeMarkers.add(it)}
+        plan.intermediateStops.forEachIndexed { index,stop ->
+            val stopIcon=markerFactory.fromBitmap(MapIconArtwork.routeEndpoint(this,true,markerNight))
+            map?.addMarker(MarkerOptions().position(stop.location)
+                .title("Personal stop ${index+1}").snippet(stop.displayName).icon(stopIcon))?.let { routeMarkers.add(it) }
+        }
+        map?.addMarker(MarkerOptions().position(plan.destination).title("Final destination").snippet(plan.destinationName).icon(destinationIcon))?.let{routeMarkers.add(it)}
         activeRoute=plan
         navigationStepIndex=0
         lastNavigationProgressMeters=0.0
         searchResultMarker?.let { map?.removeAnnotation(it) };searchResultMarker=null
-        routeSummary?.text=String.format(Locale.US,"%s · %.1f km · %.0f min · no live traffic",kind,plan.distanceKm,plan.durationMinutes)
+        routeSummary?.text=String.format(
+            Locale.US,"%s · %d stop(s) · %.1f km · %.0f min · no live traffic",
+            kind,plan.intermediateStops.size,plan.distanceKm,plan.durationMinutes
+        )
         routeSummary?.visibility=View.VISIBLE
         navigationInstruction?.text=plan.steps.firstOrNull { it.type!="depart" }?.instruction ?: "Follow the highlighted route."
         navigationStatus?.text=if(plan.steps.isEmpty())"ROUTE READY · TURN LIST UNAVAILABLE" else "ROUTE READY · ${plan.steps.size} MANOEUVRES"
@@ -1529,6 +1634,7 @@ class MainActivity : AppCompatActivity() {
         routeActions?.visibility=View.VISIBLE
         startNavigationAction?.visibility=View.VISIBLE
         stopNavigationAction?.visibility=View.GONE
+        addStopAction?.visibility=View.VISIBLE
         mapStatus?.text="● ROUTE READY"
         val bounds=org.maplibre.android.geometry.LatLngBounds.Builder().includes(plan.points).build()
         map?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds,dp(48)),650)
@@ -1932,7 +2038,8 @@ class MainActivity : AppCompatActivity() {
             speak("You are off the route. Recalculating.")
             worker.execute {
                 try {
-                    val updated=RoutePlanner.planToCoordinates(current,route.destination,route.destinationName).first()
+                    val destinations=route.intermediateStops + DestinationCandidate(route.destinationName,route.destination)
+                    val updated=RoutePlanner.planThroughCoordinates(current,destinations)
                     uiCallbacks.post {
                         if(navigating) {
                             displayRoute(updated,current,"REROUTED")
@@ -1962,9 +2069,14 @@ class MainActivity : AppCompatActivity() {
     private fun openExternalNavigation() {
         val route=activeRoute
         if(route==null) { Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show();return }
-        val uri=Uri.parse("google.navigation:q="+route.destination.latitude+","+route.destination.longitude+"&mode=d")
+        val destination="destination=${route.destination.latitude},${route.destination.longitude}"
+        val waypoints=route.intermediateStops.joinToString("|") { "${it.location.latitude},${it.location.longitude}" }
+        val url="https://www.google.com/maps/dir/?api=1&$destination" +
+            (if(waypoints.isNotBlank()) "&waypoints="+Uri.encode(waypoints) else "") +
+            "&travelmode=driving"
+        val uri=Uri.parse(url)
         try {
-            startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage("com.google.android.apps.maps"))
+            startActivity(Intent(Intent.ACTION_VIEW,uri))
         } catch(_:Exception) {
             Toast.makeText(this,"Google Maps is not installed. BusyBee's in-app route remains available.",Toast.LENGTH_LONG).show()
         }
