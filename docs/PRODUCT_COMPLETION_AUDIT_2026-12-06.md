@@ -11,7 +11,7 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - The map already has route planning, alternative route display, turn steps, voice announcements, GPS progress, camera follow, off-route recalculation and multi-stop route geometry.
 - Nearby POIs are loaded from OpenStreetMap/Overpass and rendered as markers with labels/details.
 - POI markers had no marker-click listener or feature-to-marker action mapping. A driver could see a parking/food/fuel marker but could not turn that marker into an in-app route destination. This increment adds a BusyBee-owned place details panel with Directions, Save Place and Open in Maps actions.
-- Route and navigation state are held in `MainActivity` fields (`activeRoute`, `activeRouteOrigin`, `navigating`, step/progress fields). `onSaveInstanceState` currently saves only MapLibre's view state. Route/trip continuity across process death is not implemented.
+- Transient camera/guidance fields remain in `MainActivity`, while the selected `RoutePlan`, ordered personal stops, route origin, phase and progress are persisted in `DriveSessionStore`. On process restoration, a formerly navigating session becomes an interrupted route preview and requires explicit resume. Provider-accepted and active passenger-trip continuity are still not implemented.
 - No provider-neutral active-trip state is connected to the map/navigation lifecycle. A planned route is not the same entity as a provider-accepted ride or an active passenger trip.
 - Ride app capture currently recognises Uber (`com.ubercab.driver`) and Bolt (`ee.mtakso.driver`). FreeNow is not currently recognised by the ride notification/accessibility identity mapping.
 - The accessibility observer is explicitly read-only. Notification/accessibility capture is partial user-visible evidence, not an official API connection or proof that an offer is still actionable.
@@ -24,12 +24,13 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 ### P0 — Make the map usable as a driver tool
 
 - [x] Make visible POI markers selectable and provide in-app place details, saved-place action and route action.
+- [x] Make search results, route start/destination/personal-stop markers, OSM road observations and private driver-report markers tappable through one shared marker-action registry. Personal-stop markers expose a direct remove-from-route action.
 - [ ] Validate POI hit targets, detail panel placement, marker density and actions on a physical Android device.
 - [ ] Replace the generic-looking vehicle marker with one deliberate taxi/vehicle silhouette system. It must remain recognisable at normal zoom, 2D/3D tilt, all headings and day/night styles; vehicle category must visibly affect the silhouette.
 - [x] Make navigation mode visually distinct from Explore: hide the Explore filter rail and offer pulse, prioritise a dedicated top manoeuvre prompt with direction/distance, and keep the bottom driver dock compact.
 - [x] Improve the existing taxi marker's legibility with a larger 76 dp render and a higher-contrast roof light; final visual acceptance still requires device review.
 - [ ] Improve route hierarchy and camera behaviour so the highlighted route, current vehicle position, next turn and destination read as one connected navigation scene.
-- [ ] Audit every visible map marker/action (route endpoints, reports, road events, POIs and search result) for a meaningful tap outcome. No decorative dead-end pins.
+- [x] Audit map marker tap outcomes for route endpoints, personal stops, reports, road events, POIs and search results; each now opens a BusyBee-owned detail/action panel. Physical-device hit-target validation remains pending.
 
 ### P1 — Establish real application state
 
@@ -96,6 +97,14 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #821](https://github.com/ysfclc/BusyBee/actions/runs/47694785389).
 - Physical-device navigation and vehicle-marker visual acceptance remain pending.
 
+## Released scoped provider-observation increment
+
+- PR #47 merged as `3bdcdeeb64af08b201d564b23415641d43c1f511`.
+- Signed APK: [BusyBee build-826](https://github.com/ysfclc/BusyBee/releases/tag/build-826).
+- APK SHA-256: `b5526c634d4c89ca905306183e535644dbacf08397370e842598d8370fa452e7`.
+- Package-scoped Uber/Bolt accessibility observations are projected into the Provider Bridge ledger with source evidence and explicit completeness; ambiguous lifecycle phrases remain observations.
+- FreeNow, official provider APIs, unified active-trip reduction and automatic competing-app pausing remain unimplemented.
+
 ## Current increment
 
-This increment connects package-scoped Uber/Bolt accessibility observations to the durable Provider Bridge event ledger. The map can surface a recent observed offer, but explicitly labels it as a UI observation and does not rank it while pickup/trip distance is unresolved. Explicit lifecycle phrases can produce accepted/started/completed/cancelled events; ambiguous screens remain observations. FreeNow, official provider APIs, a unified active-trip reducer and actual competing-app pause remain unimplemented.
+This increment gives every visible map marker a consistent action path: place/search markers can start in-app or external directions and be saved; route endpoints can be inspected and routed to; personal-stop markers can be removed from the current route; road-event and private-report markers open detail and directions. A shared marker-action registry is cleared and rebuilt with marker lifecycle/style changes. CI and physical-device validation are pending.
