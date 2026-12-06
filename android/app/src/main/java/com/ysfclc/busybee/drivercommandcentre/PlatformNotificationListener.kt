@@ -14,6 +14,7 @@ internal object RidePlatformPackages {
     fun platformFor(packageName: String): String? = when (packageName.lowercase()) {
         "com.ubercab.driver" -> "Uber"
         "ee.mtakso.driver" -> "Bolt"
+        "taxi.android.driver" -> "FreeNow"
         else -> null
     }
 }
