@@ -9,7 +9,7 @@ import org.junit.Test
 class NavigationCockpitPolicyTest {
     @Test
     fun activeNavigationUsesCompactSheetButKeepsFullSheetOnExpansion() {
-        assertEquals(210, NavigationCockpitLayoutPolicy.bottomSheetHeightDp(true, false))
+        assertEquals(224, NavigationCockpitLayoutPolicy.bottomSheetHeightDp(true, false))
         assertEquals(378, NavigationCockpitLayoutPolicy.bottomSheetHeightDp(true, true))
         assertEquals(232, NavigationCockpitLayoutPolicy.bottomSheetHeightDp(false, false))
         assertEquals(378, NavigationCockpitLayoutPolicy.bottomSheetHeightDp(false, true))
@@ -36,10 +36,16 @@ class NavigationCockpitPolicyTest {
     }
 
     @Test
+    fun activeAlertsStayGlanceableWhileExploreKeepsMoreText() {
+        assertEquals(1, NavigationCockpitLayoutPolicy.alertSummaryMaxLines(true))
+        assertEquals(3, NavigationCockpitLayoutPolicy.alertSummaryMaxLines(false))
+    }
+
+    @Test
     fun reportAndRecenterControlsStayAboveTheCollapsedOrExpandedSheet() {
-        assertEquals(238, NavigationCockpitLayoutPolicy.actionReportBottomMarginDp(true, false))
+        assertEquals(252, NavigationCockpitLayoutPolicy.actionReportBottomMarginDp(true, false))
         assertEquals(410, NavigationCockpitLayoutPolicy.actionReportBottomMarginDp(true, true))
-        assertEquals(232, NavigationCockpitLayoutPolicy.floatingControlsBottomMarginDp(true, false))
+        assertEquals(246, NavigationCockpitLayoutPolicy.floatingControlsBottomMarginDp(true, false))
     }
 
     @Test
