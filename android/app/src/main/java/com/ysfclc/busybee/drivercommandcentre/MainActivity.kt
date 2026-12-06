@@ -1006,8 +1006,35 @@ class MainActivity : AppCompatActivity() {
             pulse.visibility=View.GONE
             return
         }
-        val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
         pulse.removeAllViews()
+        val providerEvents=runCatching { SqliteProviderEventRepository(mirror).events(100) }.getOrDefault(emptyList())
+        when(val decision=ProviderTripStateReducer.decideFocus(ProviderTripStateReducer.reduce(providerEvents))) {
+            is ProviderFocusDecision.Focus -> {
+                renderProviderTripPulse(
+                    pulse,
+                    "TRIP IN PROGRESS · ${decision.state.provider.name} · ${providerSourceLabel(decision.state.event)}",
+                    "BusyBee focus only. Competing provider apps are still running."
+                )
+                return
+            }
+            is ProviderFocusDecision.Accepted -> {
+                renderProviderTripPulse(
+                    pulse,
+                    "RIDE ACCEPTED · ${decision.state.provider.name} · ${providerSourceLabel(decision.state.event)}",
+                    "Waiting for explicit trip-start evidence. Competing apps are still running."
+                )
+                return
+            }
+            is ProviderFocusDecision.Conflict -> {
+                val summary=decision.states.joinToString(" · ") { state ->
+                    "${state.provider.name} ${if(state.phase==ProviderTripPhase.IN_PROGRESS)"IN PROGRESS" else "ACCEPTED"}"
+                }
+                renderProviderTripPulse(pulse,"MULTIPLE PROVIDERS REPORT ACTIVE RIDES", "$summary · No provider auto-selected.")
+                return
+            }
+            ProviderFocusDecision.None -> Unit
+        }
+        val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
         if(pending.isEmpty()) {
             val observedEvent=runCatching { SqliteProviderEventRepository(mirror).events(40) }.getOrDefault(emptyList())
                 .firstOrNull { event ->
@@ -1071,6 +1098,22 @@ class MainActivity : AppCompatActivity() {
         pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
         pulse.addView(action("COMPARE",true){showTab("WORK")},LinearLayout.LayoutParams(dp(92),dp(40)))
         pulse.visibility=View.VISIBLE
+    }
+
+    private fun renderProviderTripPulse(pulse:LinearLayout,title:String,detail:String) {
+        val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        text.addView(label(title,9f,MINT,true).apply { maxLines=1 })
+        text.addView(label(detail,9f,WHITE,false).apply { maxLines=2 })
+        pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
+        pulse.addView(action("REVIEW",true){showTab("WORK")},LinearLayout.LayoutParams(dp(92),dp(40)))
+        pulse.visibility=View.VISIBLE
+    }
+
+    private fun providerSourceLabel(event:ProviderEvent):String = when(event.sourceMethod) {
+        SourceMethod.ANDROID_ACCESSIBILITY_UI -> "UI OBSERVED"
+        SourceMethod.ANDROID_NOTIFICATION -> "NOTIFICATION OBSERVED"
+        SourceMethod.OFFICIAL_API -> "API EVENT"
+        else -> "SOURCE OBSERVED"
     }
 
     private fun updateMapSourceStatus() {
