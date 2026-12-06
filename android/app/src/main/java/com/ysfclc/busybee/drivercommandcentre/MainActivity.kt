@@ -164,6 +164,7 @@ class MainActivity : AppCompatActivity() {
     private var textToSpeech:TextToSpeech?=null
     private var speechReady=false
     private var navigationInstruction:TextView?=null
+    private var navigationTurnIcon:TextView?=null
     private var navigationStatus:TextView?=null
     private var vehicleProfileSummary:TextView?=null
     private var mapStatus:TextView?=null
@@ -193,7 +194,8 @@ class MainActivity : AppCompatActivity() {
     private val locationListener=object:LocationListener {
         override fun onLocationChanged(location:Location) {
             // A poor fix must not yank the car marker, camera or route progress off the road.
-            if(navigating && location.hasAccuracy() && location.accuracy>45f) {
+            if(navigating && location.provider==LocationManager.GPS_PROVIDER &&
+                location.hasAccuracy() && location.accuracy>45f) {
                 navigationStatus?.text="GPS SIGNAL WEAK · HOLDING LAST GOOD POSITION"
                 return
             }
@@ -926,10 +928,11 @@ class MainActivity : AppCompatActivity() {
             elevation=dp(12).toFloat()
             visibility=View.GONE
         }
-        navBanner.addView(label("↗",30f,MINT,true).apply {
+        navigationTurnIcon=label("↑",30f,MINT,true).apply {
             gravity=Gravity.CENTER
             setPadding(0,0,dp(12),0)
-        },LinearLayout.LayoutParams(dp(42),dp(48)))
+        }
+        navBanner.addView(navigationTurnIcon,LinearLayout.LayoutParams(dp(42),dp(48)))
         navigationInstruction=label("Continue along the highlighted route",15f,WHITE,true).apply {
             maxLines=2
             gravity=Gravity.CENTER_VERTICAL
@@ -1048,6 +1051,19 @@ class MainActivity : AppCompatActivity() {
             setMargins(dp(10),0,dp(10),dp(9))
         })
         return frame
+    }
+
+    private fun setNavigationInstruction(instruction:String) {
+        navigationInstruction?.text=instruction
+        val value=instruction.lowercase(Locale.ROOT)
+        navigationTurnIcon?.text=when {
+            "u-turn" in value || "uturn" in value -> "↶"
+            "roundabout" in value || "rotary" in value -> "⟳"
+            "left" in value -> "↰"
+            "right" in value -> "↱"
+            "merge" in value -> "⇗"
+            else -> "↑"
+        }
     }
 
     private fun setNavigationChrome(active:Boolean) {
@@ -1222,7 +1238,7 @@ class MainActivity : AppCompatActivity() {
         navigationStepIndex=0
         routeSummary?.text=String.format(Locale.US,"%s · %.1f km · %.0f min · no live traffic",kind,plan.distanceKm,plan.durationMinutes)
         routeSummary?.visibility=View.VISIBLE
-        navigationInstruction?.text=plan.steps.firstOrNull { it.type!="depart" }?.instruction ?: "Follow the highlighted route."
+        setNavigationInstruction(plan.steps.firstOrNull { it.type!="depart" }?.instruction ?: "Follow the highlighted route.")
         navigationStatus?.text=if(plan.steps.isEmpty())"ROUTE READY · TURN LIST UNAVAILABLE" else "ROUTE READY · ${plan.steps.size} MANOEUVRES"
         navigationStatus?.visibility=View.GONE
         navigationInstruction?.visibility=View.GONE
@@ -1273,11 +1289,11 @@ class MainActivity : AppCompatActivity() {
             val stage=NavigationGuidance.nextAnnouncementStage(distance,navigationAnnouncementStage)
             navigationAnnouncementStage=stage
             val instruction=if(stage>0) NavigationGuidance.announcement(distance,next.instruction,stage) else next.instruction
-            navigationInstruction?.text=instruction
+            setNavigationInstruction(instruction)
             navigationStatus?.text=String.format(Locale.US,"NEXT MANOEUVRE · %.0f M · %.1f KM REMAINING",distance.coerceAtLeast(0.0),((route.distanceKm*1000-progress).coerceAtLeast(0.0))/1000.0)
             if(stage>0) speak(instruction)
         } else {
-            navigationInstruction?.text="Continue along the highlighted route."
+            setNavigationInstruction("Continue along the highlighted route.")
             navigationStatus?.text=String.format(Locale.US,"NAVIGATION ACTIVE · %.1f KM REMAINING",((route.distanceKm*1000-progress).coerceAtLeast(0.0))/1000.0)
         }
     }
@@ -1605,12 +1621,12 @@ class MainActivity : AppCompatActivity() {
         }
         if(next!=null) {
             val metersToTurn=next.distanceAlongRouteMeters-progress
-            if(advancedStep) navigationInstruction?.text=next.instruction
+            if(advancedStep) setNavigationInstruction(next.instruction)
             val stage=NavigationGuidance.nextAnnouncementStage(metersToTurn,navigationAnnouncementStage)
             if(stage>navigationAnnouncementStage) {
                 navigationAnnouncementStage=stage
                 val message=NavigationGuidance.announcement(metersToTurn,next.instruction,stage)
-                navigationInstruction?.text=message
+                setNavigationInstruction(message)
                 speak(message)
             }
             navigationStatus?.text=String.format(
@@ -1777,9 +1793,9 @@ class MainActivity : AppCompatActivity() {
                 it==LocationManager.GPS_PROVIDER || it==LocationManager.NETWORK_PROVIDER
             }
             val providers=when {
-                navigating && LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
-                LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
+                fine && LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
                 LocationManager.NETWORK_PROVIDER in available -> listOf(LocationManager.NETWORK_PROVIDER)
+                fine && LocationManager.GPS_PROVIDER in available -> listOf(LocationManager.GPS_PROVIDER)
                 else -> emptyList()
             }
             if(providers.isEmpty()) {
