@@ -51,6 +51,7 @@ class DriverAlertClassificationTest {
     fun mapsOnlyKnownDriverPackages() {
         assertEquals("Uber", RidePlatformPackages.platformFor("com.ubercab.driver"))
         assertEquals("Bolt", RidePlatformPackages.platformFor("ee.mtakso.driver"))
+        assertEquals("FreeNow", RidePlatformPackages.platformFor("taxi.android.driver"))
         assertNull(RidePlatformPackages.platformFor("com.ubercab.eats"))
         assertNull(RidePlatformPackages.platformFor("com.ubercab.passenger"))
         assertNull(RidePlatformPackages.platformFor("com.other.driver"))
