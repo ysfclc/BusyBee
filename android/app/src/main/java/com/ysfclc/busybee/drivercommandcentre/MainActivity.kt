@@ -1033,7 +1033,10 @@ class MainActivity : AppCompatActivity() {
         val providerActivity=runCatching {
             ProviderJourneyStateReducer.reduce(SqliteProviderEventRepository(mirror).events(80),now)
         }.getOrDefault(emptyList())
-        val latestProviderEvent=providerActivity
+        val latestActiveTrip=providerActivity.mapNotNull { it.latestTripEvent }
+            .filter { it.type==ProviderEventType.TRIP_STARTED && ProviderJourneyStateReducer.isFresh(it,now) }
+            .maxByOrNull { it.receivedAtEpochMs }
+        val latestProviderEvent=latestActiveTrip ?: providerActivity
             .flatMap { listOfNotNull(it.latestOfferEvent,it.latestTripEvent) }
             .maxByOrNull { it.receivedAtEpochMs }
         val freshProviderEvent=latestProviderEvent?.takeIf { ProviderJourneyStateReducer.isFresh(it,now) }
