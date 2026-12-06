@@ -404,3 +404,17 @@ Next verification:
 - No provider automation, accept/decline control, cross-platform pausing, trip mutation or live provider adapter was added.
 
 **Verification:** PR #41 validation run #803 passed on exact source `db348ee1ea4e65877398069db191ed9ac5ff128d`: actionlint, Rust domain tests, Rust Android native libraries, Android unit tests, owned plaintext-observer POC tests/build, signed release APK assembly, apksigner v2 verification, SHA-256/provenance generation and PR artifact upload. The artifact is `busybee-pr-41-803` (PR artifact, not final release); PR APK SHA-256 `013075ba730e192f45d0dd9aa1264a8eed5934657e48aef77c20486aa0e812d8`. Signer certificate SHA-256 `f81db0b63d9948c645aaeb0ec01960cf4da0c3ef0d4c37e649b950e49fa84864`. PR #41 was squash-merged as `600375568aa5f212b84cd77bb5682ed576ba0b79`. Main release run #804 completed successfully on that merge commit and published [build-804](https://github.com/ysfclc/BusyBee/releases/tag/build-804): signed release APK `0.1.804`, package `com.ysfclc.busybee.drivercommandcentre`, APK SHA-256 `7d6600a75831d5f129bd6eb84a3d94901af0b9df1da258f164dee20f7654af79`; `apksigner` v2 verification passed. Signer certificate SHA-256 `f81db0b63d9948c645aaeb0ec01960cf4da0c3ef0d4c37e649b950e49fa84864`. Target-device visual/interaction acceptance remains pending. See [Offer intelligence increment](OFFER_INTELLIGENCE_INCREMENT_2026-12-06.md).
+
+
+## 2026-12-06 — Multi-stop Drive and saved places
+
+**Status:** implementation submitted for CI validation; physical-device acceptance pending.
+
+- Added continuous multi-leg route planning through up to five personal intermediate waypoints and one final destination.
+- Added map-native stop insertion, journey stop listing/removal, and off-route recalculation that preserves the remaining waypoint sequence.
+- Added a local-only saved places list, capped at 20, with coordinate validation and duplicate-place protection. Search results can be saved and reused as destinations or personal stops.
+- External Google Maps handoff now includes intermediate waypoint coordinates where the installed Maps client supports them.
+- Kept the product boundary explicit: personal navigation waypoints do not modify an official provider-managed ride, passenger itinerary or fare.
+- Added Robolectric tests for multi-leg route geometry/manoeuvre ordering and saved-place codec validation/capacity.
+- Verification remains pending CI; no physical-device install or route-following test is claimed.
+- Detailed record: [Multi-stop Drive and Saved Places](MULTI_STOP_DRIVE_INCREMENT_2026-12-06.md).
