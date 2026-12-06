@@ -1103,7 +1103,7 @@ class MainActivity : AppCompatActivity() {
                 setPadding(0,0,0,dp(7))
             })
             mapSourceStatus=label("",9f,palette.mutedText,false).apply {
-                maxLines=4
+                maxLines=3
                 setPadding(0,0,0,dp(7))
             }
             addView(mapSourceStatus)
@@ -2685,7 +2685,11 @@ class MainActivity : AppCompatActivity() {
                             .setMessage("Delete saved notification evidence and visible-UI observations attributed to " + app.label + "? This does not delete reviewed offers or your other driver records.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Delete") { _, _ ->
-                                val sourceLabel = RidePlatformPackages.platformFor(packageName) ?: app.label
+                                val sourceLabel = when (packageName) {
+                                    "com.waze" -> "Waze"
+                                    "com.google.android.apps.maps" -> "Google Maps"
+                                    else -> RidePlatformPackages.platformFor(packageName) ?: app.label
+                                }
                                 commands.deleteNoticesForPlatform(sourceLabel)
                                 DriverAppCaptureStore(this@MainActivity).apply {
                                     deleteForPlatform(sourceLabel)
