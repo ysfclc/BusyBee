@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
     private val themedActions=java.util.WeakHashMap<TextView,Boolean>()
     private var mapTopChrome:LinearLayout?=null
     private var mapBottomChrome:LinearLayout?=null
-    private var mapWorkspaceExtra:LinearLayout?=null
+    private var mapWorkspaceExtra:View?=null
     private var mapSourceStatus:TextView?=null
     private var mapFloatingControls:View?=null
     private var mapReportAction:View?=null
@@ -1092,32 +1092,36 @@ class MainActivity : AppCompatActivity() {
         }
         bottom.addView(navigationInstruction)
 
-        mapWorkspaceExtra=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
+        mapWorkspaceExtra=ScrollView(this).apply {
+            isVerticalScrollBarEnabled=false
+            overScrollMode=View.OVER_SCROLL_NEVER
             visibility=View.GONE
-            setPadding(0,dp(8),0,dp(7))
-            addView(divider())
-            addView(label("LIVE CONTEXT",9f,palette.accent,true).apply { setPadding(0,dp(7),0,dp(5)) })
-            addView(label("Only connected, timestamped sources are shown as live. Nearby place data is map reference data, not live traffic.",9f,palette.mutedText,false).apply {
-                maxLines=3
-                setPadding(0,0,0,dp(7))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation=LinearLayout.VERTICAL
+                setPadding(0,dp(8),0,dp(7))
+                addView(divider())
+                addView(label("LIVE CONTEXT",9f,palette.accent,true).apply { setPadding(0,dp(7),0,dp(5)) })
+                addView(label("Only connected, timestamped sources are shown as live. Nearby place data is map reference data, not live traffic.",9f,palette.mutedText,false).apply {
+                    maxLines=3
+                    setPadding(0,0,0,dp(7))
+                })
+                mapSourceStatus=label("",9f,palette.mutedText,false).apply {
+                    maxLines=3
+                    setPadding(0,0,0,dp(7))
+                }
+                addView(mapSourceStatus)
+                weatherText=label(weatherSummary,9f,palette.mutedText,false).apply {
+                    maxLines=2
+                    setPadding(0,0,0,dp(4))
+                }
+                addView(weatherText)
+                addView(action("MANAGE CONNECTED APPS",false){showTab("SOURCES")},
+                    LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
+                addView(action("MAP LAYERS & FILTERS",false){showMapLayersDialog()},
+                    LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
             })
-            mapSourceStatus=label("",9f,palette.mutedText,false).apply {
-                maxLines=3
-                setPadding(0,0,0,dp(7))
-            }
-            addView(mapSourceStatus)
-            weatherText=label(weatherSummary,9f,palette.mutedText,false).apply {
-                maxLines=2
-                setPadding(0,0,0,dp(4))
-            }
-            addView(weatherText)
-            addView(action("MANAGE CONNECTED APPS",false){showTab("SOURCES")},
-                LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
-            addView(action("MAP LAYERS & FILTERS",false){showMapLayersDialog()},
-                LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(5) })
         }
-        bottom.addView(mapWorkspaceExtra)
+        bottom.addView(mapWorkspaceExtra,LinearLayout.LayoutParams(-1,0,1f))
 
         routeActions=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
