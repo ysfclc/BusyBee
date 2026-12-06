@@ -80,7 +80,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-private data class RoadEvent(val title:String,val category:String,val point:LatLng,val detail:String,val osmLastEditedAt:String?=null)
+private data class RoadEvent(val title:String,val category:String,val point:LatLng,val detail:String)
 
 class MainActivity : AppCompatActivity() {
     private lateinit var commands:DriverCommandStore
@@ -2199,7 +2199,7 @@ class MainActivity : AppCompatActivity() {
                         "OpenStreetMap mapped observation",
                         osmEdited?.let{"OSM last edited $it"}
                     ).filter{!it.isNullOrBlank()}.joinToString(" · ")
-                    out.add(RoadEvent(name,cat,LatLng(a,b),detail,osmEdited))
+                    out.add(RoadEvent(name,cat,LatLng(a,b),detail))
                 }
                 return out.distinctBy{"%.5f:%.5f".format(Locale.US,it.point.latitude,it.point.longitude)}
             }catch(e:Exception){last=e}finally{connection?.disconnect()}
@@ -2228,7 +2228,7 @@ class MainActivity : AppCompatActivity() {
         val eventIconCache=mutableMapOf<MapEventMarkerKind,Icon>()
         val routePoints=activeRoute?.points.orEmpty()
         roadEvents.filter{selectedLayers.contains(it.category)}
-            .sortedBy{RoadIntelligencePolicy.routeDistanceMeters(it.point,routePoints)?:Double.MAX_VALUE}
+            .sortedByDescending{RoadIntelligencePolicy.routeDistanceMeters(it.point,routePoints)?:Double.MAX_VALUE}
             .forEach{e->
                 val kind=MapIconPolicy.eventKind(e.category)
                 val icon=eventIconCache.getOrPut(kind){factory.fromBitmap(MapIconArtwork.roadEvent(this,e.category,night))}
@@ -3006,7 +3006,7 @@ class MainActivity : AppCompatActivity() {
         val active=card()
         active.addView(label("ACTIVE MAP & DEVICE SOURCES",10f,MINT,true))
         sourceRow(active,"Map · OpenFreeMap / OpenStreetMap","Vector road network, names, land use and building geometry · current ${daylightPhase.name.lowercase()} style","ACTIVE BASE MAP · ${daylightPhase.name}")
-        sourceRow(active,"Mapped road observations · Overpass","On-demand OpenStreetMap-tagged construction and hazard objects · not live traffic speed","ON-DEMAND · NOT TRAFFIC SPEED")
+        sourceRow(active,"Mapped road observations · Overpass","On-demand OpenStreetMap construction and hazard observations around the map centre or sampled active-route points · OSM edit time shown when returned · not live traffic speed","ON-DEMAND · NOT TRAFFIC SPEED")
         sourceRow(active,"Weather · Open-Meteo","On-demand current weather context near the map centre · not a road-incident feed","ON-DEMAND · WEATHER ONLY")
         sourceRow(active,"Driver location · Android GPS","Location, speed and bearing used for the driver marker and foreground navigation",if(locationGranted)"PERMISSION GRANTED" else "PERMISSION REQUIRED")
         sourceRow(active,"Driver apps · read-only live listener","Uber Driver and Bolt Driver visible UI text-change events, filtered by package · explicit Android Accessibility opt-in",if(isDriverAppLiveListenerEnabled())"ENABLED BY YOU" else "AVAILABLE · USER OPT-IN")
