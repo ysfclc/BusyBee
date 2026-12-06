@@ -109,6 +109,11 @@ class MainActivity : AppCompatActivity() {
     private var activeRouteOrigin:LatLng?=null
     private val themedActions=java.util.WeakHashMap<TextView,Boolean>()
     private var mapTopChrome:LinearLayout?=null
+    private var mapQuickFilters:View?=null
+    private var navigationTopPanel:View?=null
+    private var navigationTopIcon:TextView?=null
+    private var navigationTopDistance:TextView?=null
+    private var navigationTopInstruction:TextView?=null
     private var mapBottomChrome:LinearLayout?=null
     private var mapOfferPulse:LinearLayout?=null
     private var mapWorkspaceExtra:View?=null
@@ -502,6 +507,10 @@ class MainActivity : AppCompatActivity() {
         refreshMapOfferPulse()
         navigationStatus?.setTextColor(palette.warning)
         navigationInstruction?.setTextColor(palette.primaryText)
+        navigationTopPanel?.background=rounded(palette.overlay,22)
+        navigationTopIcon?.setTextColor(palette.accent)
+        navigationTopDistance?.setTextColor(palette.accent)
+        navigationTopInstruction?.setTextColor(palette.primaryText)
     }
 
     private fun clearMapAnnotations() {
@@ -553,6 +562,7 @@ class MainActivity : AppCompatActivity() {
     private fun restoreDriveSessionPresentation() {
         val session=restoredDriveSession ?: return
         restoredDriveSession=null
+        setNavigationPresentation(false)
         activeRoute=session.route
         activeRouteOrigin=session.origin
         lastNavigationProgressMeters=session.progressMeters
@@ -957,13 +967,13 @@ class MainActivity : AppCompatActivity() {
         mapWorkspaceExtra?.visibility=if(expanded)View.VISIBLE else View.GONE
         mapBottomChrome?.let { sheet ->
             sheet.layoutParams=sheet.layoutParams.apply {
-                height=dp(if(expanded)378 else if(navigating)300 else 232)
+                height=dp(if(expanded)378 else 232)
             }
             sheet.requestLayout()
         }
         mapReportAction?.let { report ->
             (report.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                params.bottomMargin=dp(if(expanded)410 else if(navigating)330 else 270)
+                params.bottomMargin=dp(if(expanded)410 else 270)
                 report.layoutParams=params
             }
         }
@@ -975,8 +985,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setNavigationPresentation(active:Boolean) {
+        mapQuickFilters?.visibility=if(active)View.GONE else View.VISIBLE
+        navigationTopPanel?.visibility=if(active)View.VISIBLE else View.GONE
+        if(active) {
+            mapSearchPanel?.visibility=View.GONE
+            mapOfferPulse?.visibility=View.GONE
+        } else refreshMapOfferPulse()
+    }
+
+    private fun updateNavigationTopPrompt(instruction:String,distanceMeters:Double?,modifier:String?) {
+        navigationTopIcon?.text=NavigationPromptPolicy.turnGlyph(modifier)
+        navigationTopDistance?.text=distanceMeters?.let(NavigationPromptPolicy::distanceLabel) ?: "FOLLOW ROUTE"
+        navigationTopInstruction?.text=instruction
+    }
+
     private fun refreshMapOfferPulse() {
         val pulse=mapOfferPulse ?: return
+        if(navigating) {
+            pulse.visibility=View.GONE
+            return
+        }
         val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
         pulse.removeAllViews()
         if(pending.isEmpty()) {
@@ -1134,7 +1163,39 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams(-2,dp(40)).apply { marginEnd=dp(7) })
         }
         quickFilters.addView(quickFilterRow)
+        mapQuickFilters=quickFilters
         frame.addView(quickFilters,FrameLayout.LayoutParams(-1,dp(46),Gravity.TOP).apply {
+            setMargins(dp(12),dp(98),dp(12),0)
+        })
+
+        val navigationPrompt=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(10),dp(8),dp(13),dp(8))
+            background=rounded(palette.overlay,22)
+            elevation=dp(12).toFloat()
+            visibility=View.GONE
+        }
+        navigationTopIcon=label("↑",34f,palette.accent,true).apply {
+            gravity=Gravity.CENTER
+            maxLines=1
+        }
+        navigationPrompt.addView(navigationTopIcon,LinearLayout.LayoutParams(dp(54),-1))
+        val promptText=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(8),0,0,0)
+        }
+        navigationTopDistance=label("FOLLOW ROUTE",10f,palette.accent,true)
+        navigationTopInstruction=label("Continue along the highlighted route.",14f,palette.primaryText,true).apply {
+            maxLines=2
+            setPadding(0,dp(3),0,0)
+        }
+        promptText.addView(navigationTopDistance)
+        promptText.addView(navigationTopInstruction)
+        navigationPrompt.addView(promptText,LinearLayout.LayoutParams(0,-2,1f))
+        navigationTopPanel=navigationPrompt
+        frame.addView(navigationPrompt,FrameLayout.LayoutParams(-1,dp(82),Gravity.TOP).apply {
             setMargins(dp(12),dp(98),dp(12),0)
         })
 
@@ -1771,10 +1832,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
         navigating=true
+        setNavigationPresentation(true)
         setMapWorkspaceExpanded(false)
         followLocation=true
-        navigationStatus?.visibility=View.VISIBLE
-        navigationInstruction?.visibility=View.VISIBLE
+        navigationStatus?.visibility=View.GONE
+        navigationInstruction?.visibility=View.GONE
         startNavigationAction?.visibility=View.GONE
         stopNavigationAction?.visibility=View.VISIBLE
         routeActions?.visibility=View.VISIBLE
@@ -1795,16 +1857,19 @@ class MainActivity : AppCompatActivity() {
             val instruction=if(stage>0) NavigationGuidance.announcement(distance,next.instruction,stage) else next.instruction
             navigationInstruction?.text=instruction
             navigationStatus?.text=String.format(Locale.US,"NEXT MANOEUVRE · %.0f M · %.1f KM REMAINING",distance.coerceAtLeast(0.0),((route.distanceKm*1000-progress).coerceAtLeast(0.0))/1000.0)
+            updateNavigationTopPrompt(instruction,distance,next.modifier)
             if(stage>0) speak(instruction)
         } else {
             navigationInstruction?.text="Continue along the highlighted route."
             navigationStatus?.text=String.format(Locale.US,"NAVIGATION ACTIVE · %.1f KM REMAINING",((route.distanceKm*1000-progress).coerceAtLeast(0.0))/1000.0)
+            updateNavigationTopPrompt("Continue along the highlighted route.",null,null)
         }
     }
 
     private fun stopNavigation(message:String,announce:Boolean=true) {
         val wasNavigating=navigating
         navigating=false
+        setNavigationPresentation(false)
         val arrived=message.equals("You have arrived",ignoreCase=true)
         if(::driveSessionStore.isInitialized && activeRoute!=null) {
             if(arrived) driveSessionStore.markArrived() else driveSessionStore.markRoutePreview()
@@ -2206,9 +2271,11 @@ class MainActivity : AppCompatActivity() {
                 metersToTurn.coerceAtLeast(0.0),
                 remaining/1000.0
             )
+            updateNavigationTopPrompt(navigationInstruction?.text?.toString()?.ifBlank { next.instruction } ?: next.instruction,metersToTurn,next.modifier)
         } else {
             navigationInstruction?.text="Continue along the highlighted route."
             navigationStatus?.text=String.format(Locale.US,"%.1f KM REMAINING · ESTIMATES EXCLUDE LIVE TRAFFIC",remaining/1000.0)
+            updateNavigationTopPrompt("Continue along the highlighted route.",null,null)
         }
 
         val distanceFromRoute=RoutePlanner.distanceToRouteMeters(current,route.points)
