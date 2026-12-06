@@ -87,6 +87,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mirror:DriverMirrorStore
     private lateinit var locationManager:LocationManager
     private lateinit var mapView:MapView
+    private var mapViewCreated=false
     private lateinit var content:FrameLayout
     private lateinit var screenHost:TabScreenHost
     private lateinit var appHeader:View
@@ -228,6 +229,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
         runCatching { stopService(Intent(this,DriverAppCaptureService::class.java)) }
         CrashDiagnostics.install(this)
         CrashDiagnostics.record(this, "activity:onCreate")
@@ -250,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         restoreMapLayerPreferences()
         MapLibre.getInstance(this)
         applySystemBars()
-        mapView=MapView(this);mapView.onCreate(savedInstanceState)
+        mapView=MapView(this);mapView.onCreate(savedInstanceState);mapViewCreated=true
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(BG)}
         appHeader=buildHeader()
         rootContainer=root
@@ -297,6 +299,68 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
+        }
+    }
+
+    /**
+     * Keep a usable surface if startup fails before the map shell is ready.
+     * The diagnostic report omits exception messages and sensitive screen text.
+     */
+    private fun renderStartupRecovery() {
+        runCatching {
+            val root=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER
+                setPadding(dp(24),dp(28),dp(24),dp(28))
+                setBackgroundColor(Color.rgb(13,20,29))
+            }
+            root.addView(TextView(this).apply {
+                text="BUSYBEE"
+                textSize=25f
+                setTextColor(Color.WHITE)
+                gravity=Gravity.CENTER
+            })
+            root.addView(TextView(this).apply {
+                text="BusyBee could not finish starting"
+                textSize=18f
+                setTextColor(Color.WHITE)
+                gravity=Gravity.CENTER
+                setPadding(0,dp(18),0,dp(10))
+            })
+            root.addView(TextView(this).apply {
+                text="Your stored data has not been intentionally changed. Copy the diagnostic report and share it for troubleshooting."
+                textSize=14f
+                setTextColor(Color.LTGRAY)
+                gravity=Gravity.CENTER
+                setPadding(0,0,0,dp(22))
+            })
+            root.addView(TextView(this).apply {
+                text="COPY STARTUP DIAGNOSTICS"
+                textSize=14f
+                gravity=Gravity.CENTER
+                setTextColor(Color.BLACK)
+                setPadding(dp(18),dp(14),dp(18),dp(14))
+                background=rounded(Color.rgb(111,226,190),12)
+                setOnClickListener {
+                    runCatching {
+                        val clipboard=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText(
+                            "BusyBee startup diagnostics",
+                            CrashDiagnostics.snapshot(this@MainActivity)
+                        ))
+                        Toast.makeText(this@MainActivity,"Diagnostics copied.",Toast.LENGTH_LONG).show()
+                    }.onFailure {
+                        Toast.makeText(this@MainActivity,"Could not copy diagnostics.",Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+            setContentView(root)
+        }.onFailure {
+            Log.e("BusyBeeStartup","Could not render startup recovery surface",it)
         }
     }
 
@@ -3055,62 +3119,102 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    override fun onStart(){CrashDiagnostics.record(this,"lifecycle:onStart");super.onStart();mapView.onStart()}
-    override fun onResume(){
-        CrashDiagnostics.record(this,"lifecycle:onResume")
-        super.onResume()
-        updateTimeBasedAppearance()
-        updateMapSourceStatus()
-        appearanceHandler.removeCallbacks(appearanceTick)
-        appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
-        mapView.onResume()
-        if(!sourceSignalReceiverRegistered) {
-            ContextCompat.registerReceiver(
-                this,
-                sourceSignalReceiver,
-                IntentFilter(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-            sourceSignalReceiverRegistered=true
+    override fun onStart() {
+        CrashDiagnostics.record(this,"lifecycle:onStart")
+        super.onStart()
+        if(!mapViewCreated) return
+        try {
+            mapView.onStart()
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
         }
-        refreshMapNavigationAlert(force=true)
-        if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
-        if(::locationManager.isInitialized) {
-            // Apply only a fresh fix if a callback arrived after onPause() removed updates.
-            lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }?.let(::updateDriverLocation)
-            if(navigating || followLocation) startLocationUpdates()
-        }
-    }
-    override fun onPostResume() {
-        super.onPostResume()
-        // onResume() can run before lifecycle reaches RESUMED. MapLibre style
-        // switches are deferred until this boundary to avoid mutating a paused view.
-        if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
-        activateMapAfterStyleIfResumed()
     }
 
-    override fun onPause(){
+    override fun onResume() {
+        CrashDiagnostics.record(this,"lifecycle:onResume")
+        super.onResume()
+        if(!mapViewCreated) return
+        try {
+            updateTimeBasedAppearance()
+            updateMapSourceStatus()
+            appearanceHandler.removeCallbacks(appearanceTick)
+            appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
+            mapView.onResume()
+            if(!sourceSignalReceiverRegistered) {
+                ContextCompat.registerReceiver(
+                    this,
+                    sourceSignalReceiver,
+                    IntentFilter(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                sourceSignalReceiverRegistered=true
+            }
+            refreshMapNavigationAlert(force=true)
+            if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+            if(::locationManager.isInitialized) {
+                lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }?.let(::updateDriverLocation)
+                if(navigating || followLocation) startLocationUpdates()
+            }
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
+        }
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if(!mapViewCreated) return
+        try {
+            if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
+            activateMapAfterStyleIfResumed()
+        } catch(error:Exception) {
+            CrashDiagnostics.recordStartupFailure(this,error)
+            renderStartupRecovery()
+        }
+    }
+
+    override fun onPause() {
         CrashDiagnostics.record(this,"lifecycle:onPause")
         appearanceHandler.removeCallbacks(appearanceTick)
-        try{locationManager.removeUpdates(locationListener)}catch(_:Exception){}
+        if(::locationManager.isInitialized) runCatching { locationManager.removeUpdates(locationListener) }
         if(sourceSignalReceiverRegistered) {
             runCatching { unregisterReceiver(sourceSignalReceiver) }
             sourceSignalReceiverRegistered=false
         }
-        mapView.onPause()
+        if(mapViewCreated) runCatching { mapView.onPause() }
         super.onPause()
     }
-    override fun onStop(){CrashDiagnostics.record(this,"lifecycle:onStop");mapView.onStop();super.onStop()}
-    override fun onLowMemory(){super.onLowMemory();mapView.onLowMemory()}
-    override fun onSaveInstanceState(outState:Bundle){super.onSaveInstanceState(outState);mapView.onSaveInstanceState(outState)}
-    override fun onDestroy(){
+
+    override fun onStop() {
+        CrashDiagnostics.record(this,"lifecycle:onStop")
+        if(mapViewCreated) runCatching { mapView.onStop() }
+        super.onStop()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if(mapViewCreated) runCatching { mapView.onLowMemory() }
+    }
+
+    override fun onSaveInstanceState(outState:Bundle) {
+        super.onSaveInstanceState(outState)
+        if(mapViewCreated) runCatching { mapView.onSaveInstanceState(outState) }
+    }
+
+    override fun onDestroy() {
         CrashDiagnostics.record(this,"lifecycle:onDestroy")
         appearanceHandler.removeCallbacks(appearanceTick)
         if(::locationManager.isInitialized) runCatching { locationManager.removeUpdates(locationListener) }
+        if(sourceSignalReceiverRegistered) {
+            runCatching { unregisterReceiver(sourceSignalReceiver) }
+            sourceSignalReceiverRegistered=false
+        }
+        vehiclePositionAnimator?.cancel()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         worker.shutdownNow()
-        mapView.onDestroy()
+        if(mapViewCreated) runCatching { mapView.onDestroy() }
         super.onDestroy()
     }
 
