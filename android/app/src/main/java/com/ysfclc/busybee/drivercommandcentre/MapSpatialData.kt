@@ -263,55 +263,144 @@ internal object VehicleMarkerMath {
 
 /** Vehicle-aware top-down marker. The base artwork points north; rotation is camera-compensated. */
 internal object MapMarkerArtwork {
+    /**
+     * Top-down taxi silhouette. It stays recognisable without a generic pin badge;
+     * callers rotate the north-facing artwork using smoothed GPS course and camera bearing.
+     */
     fun vehicle(context: Context, category: String = "Compact / sedan", rotationDegrees: Float = 0f): Bitmap {
-        val size = (58f * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+        val logicalSize = 72f
+        val size = (logicalSize * context.resources.displayMetrics.density).toInt().coerceAtLeast(72)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val scale = size / 58f
-        canvas.save()
-        canvas.scale(scale, scale)
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
-        canvas.drawCircle(29f, 29f, 25f, shadow)
-        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF092A31.toInt() }
-        canvas.drawCircle(29f, 29f, 23f, halo)
+        canvas.scale(size / logicalSize, size / logicalSize)
 
         val normalised = category.lowercase(Locale.ROOT)
         val widthScale = when {
-            "van" in normalised -> 1.18f
-            "mpv" in normalised || "7-seat" in normalised -> 1.13f
-            "suv" in normalised -> 1.08f
-            "estate" in normalised || "wagon" in normalised -> 1.02f
-            else -> 0.94f
+            "van" in normalised -> 1.16f
+            "mpv" in normalised || "7-seat" in normalised -> 1.12f
+            "suv" in normalised -> 1.09f
+            "estate" in normalised || "wagon" in normalised -> 1.04f
+            "compact" in normalised -> 0.94f
+            else -> 1.0f
         }
         val lengthScale = when {
             "van" in normalised -> 1.04f
-            "estate" in normalised || "wagon" in normalised -> 1.05f
+            "estate" in normalised || "wagon" in normalised -> 1.06f
             "compact" in normalised -> 0.96f
             else -> 1.0f
         }
+
+        // Restrained location halo and ground shadow; no opaque circle behind the car.
+        canvas.drawCircle(36f, 36f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x2439D9A2 })
+        canvas.drawCircle(36f, 36f, 29f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x5539D9A2
+            style = Paint.Style.STROKE
+            strokeWidth = 1.1f
+        })
+        canvas.drawOval(RectF(18f, 13f, 55f, 66f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55081720 })
+
         canvas.save()
-        canvas.scale(widthScale, lengthScale, 29f, 29f)
-        val body = Path().apply {
-            moveTo(29f, 5f)
-            cubicTo(23f, 5f, 20f, 11f, 18f, 18f)
-            lineTo(13f, 40f)
-            cubicTo(12f, 47f, 16f, 52f, 22f, 52f)
-            lineTo(36f, 52f)
-            cubicTo(42f, 52f, 46f, 47f, 45f, 40f)
-            lineTo(40f, 18f)
-            cubicTo(38f, 11f, 35f, 5f, 29f, 5f)
+        canvas.scale(widthScale, lengthScale, 36f, 36f)
+
+        // Tyres are deliberately visible outside the body contour.
+        val tyre = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF17232B.toInt() }
+        val tyreInset = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF63737D.toInt() }
+        listOf(
+            RectF(12.5f, 20f, 20f, 31f), RectF(52f, 20f, 59.5f, 31f),
+            RectF(12.5f, 44f, 20f, 55f), RectF(52f, 44f, 59.5f, 55f)
+        ).forEach { wheel ->
+            canvas.drawRoundRect(wheel, 2.8f, 2.8f, tyre)
+            canvas.drawRoundRect(
+                RectF(wheel.left + 1.2f, wheel.top + 2f, wheel.right - 1.2f, wheel.bottom - 2f),
+                1.8f, 1.8f, tyreInset
+            )
+        }
+
+        val shellPath = Path().apply {
+            moveTo(36f, 6f)
+            cubicTo(28f, 6f, 23f, 11f, 21f, 19f)
+            lineTo(16.5f, 53f)
+            cubicTo(15.5f, 61f, 19.5f, 66f, 27f, 66f)
+            lineTo(45f, 66f)
+            cubicTo(52.5f, 66f, 56.5f, 61f, 55.5f, 53f)
+            lineTo(51f, 19f)
+            cubicTo(49f, 11f, 44f, 6f, 36f, 6f)
             close()
         }
-        val shell = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
-        canvas.drawPath(body, shell)
-        val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF244957.toInt(); style = Paint.Style.FILL }
-        canvas.drawRoundRect(RectF(19f, 16f, 39f, 29f), 5f, 5f, glass)
-        canvas.drawRoundRect(RectF(19f, 33f, 39f, 43f), 3f, 3f, glass)
-        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF27D9A0.toInt(); strokeWidth = 2.8f; strokeCap = Paint.Cap.ROUND }
-        canvas.drawLine(21f, 10f, 37f, 10f, accent)
-        val roofSign = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF27D9A0.toInt() }
-        canvas.drawRoundRect(RectF(25f, 29.5f, 33f, 32f), 1.4f, 1.4f, roofSign)
-        canvas.restore()
+        val shell = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(
+                17f, 7f, 55f, 66f,
+                intArrayOf(0xFFFFFFFF.toInt(), 0xFFF4F7F9.toInt(), 0xFFD8E1E7.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(shellPath, shell)
+        canvas.drawPath(shellPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF52636F.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.25f
+        })
+
+        val detailLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFCFD9DF.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+        canvas.drawRoundRect(RectF(24f, 11f, 48f, 19f), 4f, 4f, detailLine)
+
+        val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(
+                22f, 19f, 50f, 59f,
+                intArrayOf(0xFF173442.toInt(), 0xFF315465.toInt(), 0xFF1A3948.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        val windscreen = Path().apply {
+            moveTo(23f, 21f)
+            cubicTo(25f, 18f, 29f, 17f, 36f, 17f)
+            cubicTo(43f, 17f, 47f, 18f, 49f, 21f)
+            lineTo(46f, 32f)
+            cubicTo(42f, 35f, 30f, 35f, 26f, 32f)
+            close()
+        }
+        canvas.drawPath(windscreen, glass)
+        canvas.drawRoundRect(RectF(25f, 37f, 47f, 45f), 3f, 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF274858.toInt()
+        })
+        val rearWindow = Path().apply {
+            moveTo(26f, 48f)
+            cubicTo(30f, 46f, 42f, 46f, 46f, 48f)
+            lineTo(48f, 57f)
+            cubicTo(44f, 61f, 28f, 61f, 24f, 57f)
+            close()
+        }
+        canvas.drawPath(rearWindow, glass)
+        canvas.drawLine(23f, 35.5f, 49f, 35.5f, detailLine)
+
+        // Mirrors, front/rear lamps and a legible roof sign define orientation.
+        val mirror = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEAF0F3.toInt() }
+        canvas.drawRoundRect(RectF(17f, 29f, 21.5f, 35f), 2f, 2f, mirror)
+        canvas.drawRoundRect(RectF(50.5f, 29f, 55f, 35f), 2f, 2f, mirror)
+        val frontLamp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFE7A8.toInt() }
+        canvas.drawRoundRect(RectF(23f, 8.5f, 29f, 11f), 1.2f, 1.2f, frontLamp)
+        canvas.drawRoundRect(RectF(43f, 8.5f, 49f, 11f), 1.2f, 1.2f, frontLamp)
+        val rearLamp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFDA5B59.toInt() }
+        canvas.drawRoundRect(RectF(21f, 61f, 28f, 64f), 1.2f, 1.2f, rearLamp)
+        canvas.drawRoundRect(RectF(44f, 61f, 51f, 64f), 1.2f, 1.2f, rearLamp)
+
+        canvas.drawRoundRect(RectF(30f, 32f, 42f, 36.5f), 1.8f, 1.8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x44081720
+        })
+        canvas.drawRoundRect(RectF(30f, 31f, 42f, 35.5f), 1.8f, 1.8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFC85A.toInt()
+        })
+        val signText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF26333B.toInt()
+            textSize = 3.2f
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("TAXI", 36f, 34.2f, signText)
         canvas.restore()
 
         if (rotationDegrees.isFinite() && kotlin.math.abs(rotationDegrees) >= 0.5f) {
