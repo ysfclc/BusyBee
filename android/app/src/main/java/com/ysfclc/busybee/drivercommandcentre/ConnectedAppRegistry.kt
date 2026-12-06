@@ -82,10 +82,10 @@ object ConnectedAppStore {
         val key = NOTIFICATIONS_PREFIX + packageName
         if (prefs.contains(key)) return prefs.getBoolean(key, false)
 
-        // Preserve the existing, explicitly scoped production paths on upgrade.
-        // WhatsApp's group message bodies remain separately gated per group.
-        return RidePlatformPackages.platformFor(packageName) != null ||
-            packageName in whatsappPackages
+        // Installed apps are never implicitly connected. This includes the
+        // previously default-enabled ride apps and WhatsApp: only a persisted
+        // in-app choice may activate this package's notification adapter.
+        return false
     }
 
     fun setNotificationCaptureEnabled(context: Context, packageName: String, enabled: Boolean) {
@@ -99,8 +99,8 @@ object ConnectedAppStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = ACCESSIBILITY_PREFIX + packageName
         if (prefs.contains(key)) return prefs.getBoolean(key, false)
-        // The current production text parser only supports these two providers.
-        return RidePlatformPackages.platformFor(packageName) != null
+        // A visible-UI observer is an explicit opt-in even for supported providers.
+        return false
     }
 
     fun setAccessibilityCaptureEnabled(context: Context, packageName: String, enabled: Boolean) {
