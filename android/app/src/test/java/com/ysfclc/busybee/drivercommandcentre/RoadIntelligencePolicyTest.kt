@@ -44,7 +44,7 @@ class RoadIntelligencePolicyTest {
         val query = RoadIntelligencePolicy.overpassQuery(listOf(LatLng(50.0614, 19.9366)))
         assertTrue(query.contains("node(around:2200,50.061400,19.936600)[\"highway\"=\"construction\"]"))
         assertTrue(query.contains("way(around:1200,50.061400,19.936600)[\"hazard\"]"))
-        assertTrue(query.endsWith("out meta center tags;"))
+        assertTrue(query.endsWith("out meta center;"))
     }
 
     @Test fun routeDistanceLabelUsesMetresThenKilometres() {
