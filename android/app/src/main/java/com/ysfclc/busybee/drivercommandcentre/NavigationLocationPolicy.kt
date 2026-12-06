@@ -14,7 +14,7 @@ import kotlin.math.sqrt
 internal data class NavigationLocationSample(
     val latitude: Double,
     val longitude: Double,
-    val fixTimeMillis: Long,
+    val fixElapsedRealtimeMs: Long,
     val accuracyMeters: Double?,
     val speedMetersPerSecond: Double? = null
 )
@@ -36,14 +36,14 @@ internal object NavigationLocationPolicy {
     fun shouldAccept(
         previous: NavigationLocationSample?,
         candidate: NavigationLocationSample,
-        nowMillis: Long,
+        nowElapsedRealtimeMs: Long,
         navigationMode: Boolean
     ): Boolean {
         if (!candidate.latitude.isFinite() || candidate.latitude !in -90.0..90.0) return false
         if (!candidate.longitude.isFinite() || candidate.longitude !in -180.0..180.0) return false
-        if (candidate.fixTimeMillis <= 0L) return false
+        if (candidate.fixElapsedRealtimeMs <= 0L) return false
 
-        val ageMillis = nowMillis - candidate.fixTimeMillis
+        val ageMillis = nowElapsedRealtimeMs - candidate.fixElapsedRealtimeMs
         val maxAge = if (navigationMode) NAVIGATION_MAX_AGE_MS else EXPLORE_MAX_AGE_MS
         if (ageMillis < -5_000L || ageMillis > maxAge) return false
 
@@ -58,12 +58,12 @@ internal object NavigationLocationPolicy {
         if (accuracy > maxAccuracy) return false
 
         if (previous == null) return true
-        if (candidate.fixTimeMillis < previous.fixTimeMillis) return false
+        if (candidate.fixElapsedRealtimeMs < previous.fixElapsedRealtimeMs) return false
 
         val previousAccuracy = previous.accuracyMeters
             ?.takeIf { it.isFinite() && it > 0.0 }
             ?: EXPLORE_MAX_ACCURACY_METERS
-        val previousAgeMillis = nowMillis - previous.fixTimeMillis
+        val previousAgeMillis = nowElapsedRealtimeMs - previous.fixElapsedRealtimeMs
         val previousIsStale = previousAgeMillis > STALE_PREVIOUS_FIX_MS
 
         // Do not let a coarse network fix replace a still-fresh, high-quality GPS fix.
@@ -74,11 +74,11 @@ internal object NavigationLocationPolicy {
         }
 
         // Equal-time provider duplicates are ignored unless they materially improve accuracy.
-        if (candidate.fixTimeMillis == previous.fixTimeMillis && accuracy >= previousAccuracy) {
+        if (candidate.fixElapsedRealtimeMs == previous.fixElapsedRealtimeMs && accuracy >= previousAccuracy) {
             return false
         }
 
-        val elapsedSeconds = ((candidate.fixTimeMillis - previous.fixTimeMillis) / 1_000.0)
+        val elapsedSeconds = ((candidate.fixElapsedRealtimeMs - previous.fixElapsedRealtimeMs) / 1_000.0)
             .coerceAtLeast(0.25)
         val distanceMeters = distanceMeters(
             previous.latitude,
@@ -121,7 +121,7 @@ internal fun Location.toNavigationLocationSample(): NavigationLocationSample =
     NavigationLocationSample(
         latitude = latitude,
         longitude = longitude,
-        fixTimeMillis = time,
+        fixElapsedRealtimeMs = elapsedRealtimeNanos / 1_000_000L,
         accuracyMeters = if (hasAccuracy()) accuracy.toDouble() else null,
         speedMetersPerSecond = if (hasSpeed()) speed.toDouble() else null
     )
