@@ -104,6 +104,8 @@ class MainActivity : AppCompatActivity() {
     private var mapTopChrome:LinearLayout?=null
     private var mapBottomChrome:LinearLayout?=null
     private var mapWorkspaceExtra:LinearLayout?=null
+    private var mapFloatingControls:View?=null
+    private var mapReportAction:View?=null
     private var mapWorkspaceExpanded=false
     private var workspaceTouchStartY=0f
     private var mapDestinationField:EditText?=null
@@ -382,6 +384,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateMapChromePalette() {
         mapTopChrome?.background=rounded(palette.overlay,26)
         mapBottomChrome?.background=rounded(palette.overlay,27)
+        mapFloatingControls?.background=rounded(palette.overlay,22)
+        mapReportAction?.background=rounded(palette.overlay,18)
+        refreshMapQuickLayerChips()
         mapDestinationField?.apply {
             setTextColor(WHITE)
             setHintTextColor(MUTED)
@@ -800,6 +805,12 @@ class MainActivity : AppCompatActivity() {
             }
             sheet.requestLayout()
         }
+        mapReportAction?.let { report ->
+            (report.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.bottomMargin=dp(if(expanded)355 else if(navigating)256 else 214)
+                report.layoutParams=params
+            }
+        }
     }
 
     private fun buildMapScreen():View {
@@ -841,6 +852,9 @@ class MainActivity : AppCompatActivity() {
         }
         mapDestinationField=routeDestinationInput
         searchRow.addView(routeDestinationInput)
+        searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.SEARCH),"Search places",true){
+            planRoute(routeDestinationInput?.text?.toString().orEmpty())
+        },LinearLayout.LayoutParams(dp(42),dp(48)).apply { marginStart=dp(4) })
         searchRow.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.LAYERS),"Map layers",false){showMapLayersDialog()},
             LinearLayout.LayoutParams(dp(44),dp(48)).apply { marginStart=dp(6) })
         top.addView(searchRow)
@@ -941,6 +955,7 @@ class MainActivity : AppCompatActivity() {
             val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
             if(fix!=null) updateDriverLocation(fix) else requestLocation()
         },LinearLayout.LayoutParams(dp(48),dp(46)))
+        mapFloatingControls=controls
         frame.addView(controls,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply {
             setMargins(0,0,dp(12),dp(72))
         })
@@ -949,6 +964,7 @@ class MainActivity : AppCompatActivity() {
         }
         report.background=rounded(palette.overlay,18)
         report.elevation=dp(8).toFloat()
+        mapReportAction=report
         frame.addView(report,FrameLayout.LayoutParams(dp(50),dp(50),Gravity.END or Gravity.BOTTOM).apply {
             setMargins(0,0,dp(12),dp(214))
         })
