@@ -55,6 +55,8 @@ class DriveSessionStoreTest {
         assertNotNull(restored)
         assertEquals(DriveSessionPhase.INTERRUPTED, restored!!.phase)
         assertEquals(450.0, restored.progressMeters, 0.0001)
+        assertEquals(sampleRoute().points, restored.route.points)
+        assertEquals(sampleRoute().steps, restored.route.steps)
         assertEquals(DriveSessionPhase.INTERRUPTED, store.load()!!.phase)
     }
 
@@ -79,6 +81,16 @@ class DriveSessionStoreTest {
 
         preferences.edit().putString("active_drive_v1", "{\"version\":99}").commit()
         assertNull(DriveSessionStore(context).load())
+    }
+
+    @Test
+    fun restoredProgressIsBoundedByRouteLength() {
+        val store = DriveSessionStore(context) { 4000L }
+        store.saveRoute(sampleRoute(), LatLng(50.0, 19.0))
+        preferences.edit().putString("active_drive_progress_m", "9999999").commit()
+
+        val restored = store.load()!!
+        assertEquals(sampleRoute().distanceKm * 1000.0, restored.progressMeters, 0.0001)
     }
 
     @Test
