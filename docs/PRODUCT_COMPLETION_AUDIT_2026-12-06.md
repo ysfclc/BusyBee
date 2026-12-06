@@ -1,0 +1,75 @@
+# BusyBee Product Completion Audit — 2026-12-06
+
+Status: active engineering audit. This is a working defect register and acceptance plan, not a declaration that the product is complete.
+
+## Product standard
+
+BusyBee is one driver operating experience. Drive, provider activity, offers, navigation, places, money and driver setup must share explicit state and consistent actions. A feature is not complete because it compiles or appears on screen; the driver must be able to understand its state, act on it, recover from errors and trust its source.
+
+## Verified findings on main before this increment
+
+- The map already has route planning, alternative route display, turn steps, voice announcements, GPS progress, camera follow, off-route recalculation and multi-stop route geometry.
+- Nearby POIs are loaded from OpenStreetMap/Overpass and rendered as markers with labels/details.
+- POI markers had no marker-click listener or feature-to-marker action mapping. A driver could see a parking/food/fuel marker but could not turn that marker into an in-app route destination. This increment adds a BusyBee-owned place details panel with Directions, Save Place and Open in Maps actions.
+- Route and navigation state are held in `MainActivity` fields (`activeRoute`, `activeRouteOrigin`, `navigating`, step/progress fields). `onSaveInstanceState` currently saves only MapLibre's view state. Route/trip continuity across process death is not implemented.
+- No provider-neutral active-trip state is connected to the map/navigation lifecycle. A planned route is not the same entity as a provider-accepted ride or an active passenger trip.
+- Ride app capture currently recognises Uber (`com.ubercab.driver`) and Bolt (`ee.mtakso.driver`). FreeNow is not currently recognised by the ride notification/accessibility identity mapping.
+- The accessibility observer is explicitly read-only. Notification/accessibility capture is partial user-visible evidence, not an official API connection or proof that an offer is still actionable.
+- No verified provider API adapter currently demonstrates simultaneous live offer ingestion, provider accept/decline, or coordinated pause of competing apps.
+- Route search/routing currently uses public Nominatim and the public OSRM demo service. These are prototype dependencies and must not be presented as production-grade search/routing or live traffic.
+- OSM roadwork/hazard observations and map POIs are reference/community data, not verified live traffic telemetry.
+
+## Active defect register and order
+
+### P0 — Make the map usable as a driver tool
+
+- [x] Make visible POI markers selectable and provide in-app place details, saved-place action and route action.
+- [ ] Validate POI hit targets, detail panel placement, marker density and actions on a physical Android device.
+- [ ] Replace the generic-looking vehicle marker with one deliberate taxi/vehicle silhouette system. It must remain recognisable at normal zoom, 2D/3D tilt, all headings and day/night styles; vehicle category must visibly affect the silhouette.
+- [ ] Make navigation mode visually distinct from Explore: reduce POI/filter clutter, prioritise next manoeuvre, distance, remaining route and a clear exit/recenter action.
+- [ ] Improve route hierarchy and camera behaviour so the highlighted route, current vehicle position, next turn and destination read as one connected navigation scene.
+- [ ] Audit every visible map marker/action (route endpoints, reports, road events, POIs and search result) for a meaningful tap outcome. No decorative dead-end pins.
+
+### P1 — Establish real application state
+
+- [ ] Introduce a persisted Drive session model with explicit phases: idle, place selected, route preview, navigating, arrived and interrupted.
+- [ ] Persist/restore the selected route, ordered personal stops, destination, navigation phase and last confirmed progress without automatically resuming unsafe guidance after process death.
+- [ ] Separate a planned navigation route from a provider offer, provider-accepted ride and active passenger trip. Correlate only with source evidence; never infer that a route was accepted.
+- [ ] Define transitions and recovery for app backgrounding, process recreation, GPS loss, route failure, off-route rerouting, provider cancellation and arrival.
+- [ ] Make all screens derive their status from shared domain state instead of independent screen-local booleans and stale labels.
+
+### P1 — Provider workflow and source truth
+
+- [ ] Verify FreeNow package identity from the installed app/catalogue before adding any hard-coded package mapping.
+- [ ] Add source capability reporting per provider: official API, notification, foreground accessibility observation, import or manual input. Never label partial capture as a verified connection.
+- [ ] Improve event lifecycle correlation for offers, accepted rides, active trips, completion and cancellation using durable IDs/evidence where available.
+- [ ] Build simultaneous offer comparison only from fresh, comparable, source-labelled offers; expose unknown currency, stale evidence and missing fields.
+- [ ] Investigate a safe competing-app workflow. Android public APIs do not grant BusyBee arbitrary force-stop authority; do not promise automatic pausing until a supported, policy-compliant mechanism is proven. Provide explicit user-confirmed handoff/fallback where automation is unavailable.
+
+### P2 — Production map/data quality
+
+- [ ] Replace public demo routing/search dependencies with a production-appropriate provider or a documented self-hosted/licensed deployment, including attribution, rate limits, retries, caching and outage behaviour.
+- [ ] Distinguish route estimate from traffic-aware ETA; never imply live traffic without a verified source.
+- [ ] Add POI category-specific detail and entrance/access context where source data supports it; retain source/freshness and coordinate precision.
+- [ ] Make road observations route-relevant only when coordinates and direction/route matching justify the claim.
+
+## Acceptance gates for every APK
+
+1. Source review confirms no unrelated feature or stored-data path was removed.
+2. Unit tests cover state transitions, persistence, route/POI actions, parsing and recovery where applicable.
+3. CI compiles and tests the exact merge candidate; signed APK assembly and signature verification pass.
+4. Release source commit, APK digest, signer and release asset are recorded.
+5. Physical-device checks cover cold start, update install, map interactions, navigation, permission denial, GPS loss, process recreation and day/night rendering. If no device test was run, the release must say so plainly.
+6. A build passing CI is not visual acceptance and is not proof of provider API connectivity.
+
+## Non-negotiable preservation rules
+
+- Keep one active development line based on `main`; use old branches only as read-only recovery sources unless a specific change is reviewed and ported.
+- Do not delete user ideas or implemented features to simplify architecture. Replace duplicate implementations only after parity tests and recovery evidence exist.
+- Do not invent provider APIs, live traffic, offer expiry, event timestamps, coordinates or trip state.
+- Keep raw evidence and provenance; unknown values remain unknown.
+- Every visible action must either work or be clearly unavailable with a reason.
+
+## Current increment
+
+This increment wires MapLibre place-marker clicks to the existing BusyBee search/route workspace. Selecting an OSM POI opens an in-app detail panel with a route action (using BusyBee's route planner), local save action and explicit external navigation handoff. The feature is awaiting CI and physical-device validation.
