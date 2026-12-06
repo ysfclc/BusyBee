@@ -47,6 +47,14 @@ class RoadIntelligencePolicyTest {
         assertTrue(query.endsWith("out meta center;"))
     }
 
+    @Test fun mapCentreLookupRetainsItsOriginalWiderCoverageRadius() {
+        val query = RoadIntelligencePolicy.overpassQuery(
+            listOf(LatLng(50.0614, 19.9366)),
+            RoadIntelligencePolicy.MAP_QUERY_RADIUS_METERS
+        )
+        assertTrue(query.contains("around:6500,50.061400,19.936600"))
+    }
+
     @Test fun routeDistanceLabelUsesMetresThenKilometres() {
         assertEquals("850 m from planned route", RoadIntelligencePolicy.routeDistanceLabel(850.0))
         assertEquals("1.2 km from planned route", RoadIntelligencePolicy.routeDistanceLabel(1200.0))
