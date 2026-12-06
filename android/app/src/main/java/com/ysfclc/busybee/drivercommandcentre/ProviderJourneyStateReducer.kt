@@ -20,6 +20,7 @@ data class ProviderActivityState(
         get() = when (provider) {
             ProviderId.UBER -> "Uber"
             ProviderId.BOLT -> "Bolt"
+            ProviderId.FREENOW -> "FreeNow"
             ProviderId.OTHER -> "Other"
         }
 }
