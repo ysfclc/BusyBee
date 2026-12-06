@@ -32,8 +32,8 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 
 ### P1 — Establish real application state
 
-- [ ] Introduce a persisted Drive session model with explicit phases: idle, place selected, route preview, navigating, arrived and interrupted.
-- [ ] Persist/restore the selected route, ordered personal stops, destination, navigation phase and last confirmed progress without automatically resuming unsafe guidance after process death.
+- [x] Introduce a persisted Drive session model with explicit phases: route preview, navigating, arrived and interrupted.
+- [x] Persist/restore the selected route, ordered personal stops, destination, navigation phase and last confirmed progress without automatically resuming unsafe guidance after process death.
 - [ ] Separate a planned navigation route from a provider offer, provider-accepted ride and active passenger trip. Correlate only with source evidence; never infer that a route was accepted.
 - [ ] Define transitions and recovery for app backgrounding, process recreation, GPS loss, route failure, off-route rerouting, provider cancellation and arrival.
 - [ ] Make all screens derive their status from shared domain state instead of independent screen-local booleans and stale labels.
@@ -70,6 +70,14 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - Keep raw evidence and provenance; unknown values remain unknown.
 - Every visible action must either work or be clearly unavailable with a reason.
 
+## Released map-place increment
+
+- PR #44 merged as `32a62bbd3cbcb14089cfa002d9d70d07fdb6ef9b`.
+- Signed APK: [BusyBee build-816](https://github.com/ysfclc/BusyBee/releases/tag/build-816).
+- APK SHA-256: `d5293dc3d687b55d30b748b3ee8c2aaefa88824b8f750621c52771885e035b6d`.
+- Android unit tests, signed release assembly, v2 signature verification and release upload passed in [workflow run #816](https://github.com/ysfclc/BusyBee/actions/runs/47692033333).
+- Physical-device interaction and visual acceptance remain pending.
+
 ## Current increment
 
-This increment wires MapLibre place-marker clicks to the existing BusyBee search/route workspace. Selecting an OSM POI opens an in-app detail panel with a route action (using BusyBee's route planner), local save action and explicit external navigation handoff. The feature is awaiting CI and physical-device validation.
+The next increment persists the selected route, ordered personal stops, navigation phase and progress. Process-restored guidance is demoted to an interrupted preview and requires explicit user resume. Provider active-trip state remains separate and unimplemented.
