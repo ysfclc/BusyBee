@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
     private var map:MapLibreMap?=null
     private val mapStyleState=MapStyleState()
     private var lastLocation:Location?=null
+    private var acceptedLocationSample:NavigationLocationSample?=null
     private var tilted=true
     private var selectedTab="DRIVE"
     private var daylightPhase=DaylightPhase.NIGHT
@@ -212,9 +213,11 @@ class MainActivity : AppCompatActivity() {
     }
     private val locationListener=object:LocationListener {
         override fun onLocationChanged(location:Location) {
-            lastLocation=location
+            // GPS and network providers share this listener. Only a fresh, plausible,
+            // sufficiently accurate fix may move the marker or advance route guidance.
+            if(!acceptLocation(location)) return
             // A location callback can already be queued when onPause() removes updates.
-            // Keep the fix, but do not mutate the paused MapLibre view.
+            // Keep an accepted fix, but do not mutate the paused MapLibre view.
             if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
             updateTimeBasedAppearance(location)
             updateDriverLocation(location)
@@ -1341,7 +1344,14 @@ class MainActivity : AppCompatActivity() {
         controls.addView(threeDButton,LinearLayout.LayoutParams(dp(48),dp(44)).apply { bottomMargin=dp(4) })
         controls.addView(iconAction(MapIconArtwork.control(this,MapControlIcon.RECENTER),"Recenter on vehicle",true){
             followLocation=true
-            val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+            val fix=lastLocation?.takeIf {
+                NavigationLocationPolicy.shouldAccept(
+                    previous=null,
+                    candidate=it.toNavigationLocationSample(),
+                    nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+                    navigationMode=navigating
+                )
+            }
             if(fix!=null) updateDriverLocation(fix) else requestLocation()
         },LinearLayout.LayoutParams(dp(48),dp(46)))
         mapFloatingControls=controls
@@ -1936,7 +1946,14 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show()
             return
         }
-        val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
+        val fix=lastLocation?.takeIf {
+            NavigationLocationPolicy.shouldAccept(
+                previous=null,
+                candidate=it.toNavigationLocationSample(),
+                nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+                navigationMode=true
+            )
+        }
         if(fix==null) {
             Toast.makeText(this,"Waiting for a fresh GPS fix. Keep BusyBee open until your position appears.",Toast.LENGTH_LONG).show()
             requestLocation()
@@ -1994,6 +2011,10 @@ class MainActivity : AppCompatActivity() {
         }
         setMapWorkspaceExpanded(false)
         followLocation=false
+        // Return to the lower-power Explore cadence after turn-by-turn guidance ends.
+        if(wasNavigating && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            startLocationUpdates()
+        }
         rerouteInProgress=false
         offRouteReadings=0
         navigationAnnouncementStage=0
@@ -2593,6 +2614,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun acceptLocation(location:Location):Boolean {
+        val candidate=location.toNavigationLocationSample()
+        val accepted=NavigationLocationPolicy.shouldAccept(
+            previous=acceptedLocationSample,
+            candidate=candidate,
+            nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+            navigationMode=navigating
+        )
+        if(accepted) {
+            acceptedLocationSample=candidate
+            lastLocation=location
+        } else if(navigating && lastLocation?.let { System.currentTimeMillis()-it.time>10_000L }!=false) {
+            mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
+        }
+        return accepted
+    }
+
     private fun requestLocation(follow:Boolean=true){
         val fine=ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
         val coarse=ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
@@ -2610,21 +2648,44 @@ class MainActivity : AppCompatActivity() {
         // Defer registration until onResume() rather than registering against a paused MapView.
         if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         try {
-            val providers=locationManager.getProviders(true).filter { it==LocationManager.GPS_PROVIDER || it==LocationManager.NETWORK_PROVIDER }
+            // Re-register with mode-appropriate cadence. A previous navigation session
+            // must not leave the map using its old high-frequency request after Stop.
+            runCatching { locationManager.removeUpdates(locationListener) }
+            val providers=locationManager.getProviders(true)
+                .filter { it==LocationManager.GPS_PROVIDER || it==LocationManager.NETWORK_PROVIDER }
+                .distinct()
+                .sortedBy { if(it==LocationManager.GPS_PROVIDER) 0 else 1 }
             if(providers.isEmpty()) {
                 mapStatus?.text="● LOCATION SERVICES OFF"
                 navigationStatus?.text="LOCATION SERVICES ARE OFF"
                 return
             }
+            val now=System.currentTimeMillis()
             providers.forEach { provider ->
-                val cached=locationManager.getLastKnownLocation(provider)
-                if(cached!=null && System.currentTimeMillis()-cached.time in 0..300000L && (lastLocation==null || cached.time>lastLocation!!.time)) {
-                    lastLocation=cached
-                    updateDriverLocation(cached)
+                val cached=runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
+                val cacheMaxAge=if(navigating)15_000L else 90_000L
+                if(cached!=null) {
+                    val age=now-cached.time
+                    if(age>=-5_000L && age<=cacheMaxAge && acceptLocation(cached)) {
+                        updateDriverLocation(cached)
+                    }
                 }
-                locationManager.requestLocationUpdates(provider,if(navigating)2000L else 5000L,if(navigating)5f else 20f,locationListener)
+                val minTimeMs=when {
+                    navigating && provider==LocationManager.GPS_PROVIDER -> 1_000L
+                    navigating -> 2_500L
+                    else -> 5_000L
+                }
+                val minDistanceMeters=if(navigating)0f else 20f
+                locationManager.requestLocationUpdates(
+                    provider,minTimeMs,minDistanceMeters,locationListener,Looper.getMainLooper()
+                )
             }
-            mapStatus?.text="● WAITING FOR GPS FIX"
+            val latestAge=lastLocation?.let { System.currentTimeMillis()-it.time }
+            mapStatus?.text=when {
+                navigating && latestAge!=null && latestAge in -5_000L..10_000L -> "● NAVIGATION GPS ACTIVE"
+                !navigating && latestAge!=null && latestAge in -5_000L..90_000L -> "● LOCATION LIVE"
+                else -> "● WAITING FOR GPS FIX"
+            }
         } catch(_:SecurityException) {
             mapStatus?.text="● LOCATION PERMISSION REQUIRED"
         } catch(error:Exception) {
@@ -3789,8 +3850,15 @@ class MainActivity : AppCompatActivity() {
             refreshMapOfferPulse()
             if(map!=null && activeMapStyleUri!=palette.mapStyleUri) reloadMapStyle()
             if(::locationManager.isInitialized) {
-                lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }?.let(::updateDriverLocation)
-                if(navigating || followLocation) startLocationUpdates()
+                lastLocation?.takeIf {
+                    NavigationLocationPolicy.shouldAccept(
+                        previous=null,
+                        candidate=it.toNavigationLocationSample(),
+                        nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
+                        navigationMode=navigating
+                    )
+                }?.let(::updateDriverLocation)
+                if(selectedTab=="DRIVE") startLocationUpdates()
             }
         } catch(error:Exception) {
             CrashDiagnostics.recordStartupFailure(this,error)
