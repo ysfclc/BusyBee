@@ -2536,6 +2536,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun buildInstalledAppsManagerCard(): View {
         val box = card()
+        val installed = ConnectedAppCatalog.installedLaunchableApps(this)
         box.addView(label("APP SOURCE CONTROLS", 10f, MINT, true))
         box.addView(label(
             "Only enabled apps can contribute notification content. Android notification access is still required. Uber/Bolt visible-screen reading has a separate per-app switch. Other screen-understanding adapters are not connected yet.",
@@ -2547,13 +2548,20 @@ class MainActivity : AppCompatActivity() {
         ) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }, LinearLayout.LayoutParams(-1, dp(38)))
+        box.addView(action("PAUSE ALL APP SOURCES", false) {
+            installed.forEach { app ->
+                ConnectedAppStore.setNotificationCaptureEnabled(this, app.packageName, false)
+                if (ConnectedAppStore.supportsLiveTextObservation(app.packageName)) {
+                    ConnectedAppStore.setAccessibilityCaptureEnabled(this, app.packageName, false)
+                }
+            }
+            showTab("SOURCES")
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
 
         val search = field("Find an installed app", "")
         box.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(list)
-        val installed = ConnectedAppCatalog.installedLaunchableApps(this)
-
         fun render(query: String) {
             list.removeAllViews()
             val matches = installed.filter {
@@ -2601,6 +2609,27 @@ class MainActivity : AppCompatActivity() {
                     showTab("SOURCES")
                 }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
                 list.addView(row)
+                if (!ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
+                    list.addView(action("CLEAR SAVED SOURCE DATA", false) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Clear " + app.label + " data?")
+                            .setMessage("Delete saved notification evidence and visible-UI observations attributed to " + app.label + "? This does not delete reviewed offers or your other driver records.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ ->
+                                val sourceLabel = RidePlatformPackages.platformFor(packageName) ?: app.label
+                                commands.deleteNoticesForPlatform(sourceLabel)
+                                DriverAppCaptureStore(this@MainActivity).apply {
+                                    deleteForPlatform(sourceLabel)
+                                    close()
+                                }
+                                refreshMapNavigationAlert(true)
+                                showTab("SOURCES")
+                            }.show()
+                    }, LinearLayout.LayoutParams(-1, dp(32)).apply {
+                        leftMargin = dp(48)
+                        bottomMargin = dp(4)
+                    })
+                }
 
                 if (hasUiAdapter) {
                     val uiRow = LinearLayout(this).apply {
