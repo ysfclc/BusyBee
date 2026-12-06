@@ -478,6 +478,7 @@ class MainActivity : AppCompatActivity() {
         weatherText?.setTextColor(palette.mutedText)
         mapSummary?.setTextColor(palette.mutedText)
         routeSummary?.setTextColor(palette.primaryText)
+        refreshMapOfferPulse()
         navigationStatus?.setTextColor(palette.warning)
         navigationInstruction?.setTextColor(palette.primaryText)
     }
@@ -942,6 +943,12 @@ class MainActivity : AppCompatActivity() {
             )
         }.getOrDefault(emptyList())
         val best=ranked.firstOrNull()
+        val unrankedCurrencyCount=pending.count { !it.currency.equals("PLN",true) }
+        val noMatchDetail=if(unrankedCurrencyCount>0) {
+            "$unrankedCurrencyCount offer(s) lack confirmed PLN currency · review details"
+        } else {
+            "No offer meets your saved rules · open Work to review"
+        }
         val text=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         text.addView(label(
             best?.let { "BEST MATCH  ·  ${it.offer.platform.uppercase(Locale.ROOT)}  ·  ${String.format(Locale.US,"%.1f",it.netPerHour)} PLN/H" }
@@ -950,7 +957,7 @@ class MainActivity : AppCompatActivity() {
         ).apply { maxLines=1 })
         text.addView(label(
             best?.let { "${it.offer.pickup.ifBlank { "Pickup unknown" }} → ${it.offer.destination.ifBlank { "Destination unknown" }}" }
-                ?: "${pending.count { !it.currency.equals("PLN",true) }} offer(s) lack confirmed PLN currency · review details",
+                ?: noMatchDetail,
             9f,WHITE,false
         ).apply { maxLines=1 })
         pulse.addView(text,LinearLayout.LayoutParams(0,-2,1f))
