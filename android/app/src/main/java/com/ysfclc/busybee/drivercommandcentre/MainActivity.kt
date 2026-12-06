@@ -116,6 +116,9 @@ class MainActivity : AppCompatActivity() {
     private var navigationTopDistance:TextView?=null
     private var navigationTopInstruction:TextView?=null
     private var mapBottomChrome:LinearLayout?=null
+    private var mapWorkspaceDock:View?=null
+    private var mapWorkspaceDockDivider:View?=null
+    private var mapExternalNavigationAction:View?=null
     private var mapOfferPulse:LinearLayout?=null
     private var mapWorkspaceExtra:View?=null
     private var mapSourceStatus:TextView?=null
@@ -1008,39 +1011,94 @@ class MainActivity : AppCompatActivity() {
     private fun setMapWorkspaceExpanded(expanded:Boolean) {
         mapWorkspaceExpanded=expanded
         mapWorkspaceExtra?.visibility=if(expanded)View.VISIBLE else View.GONE
+        val sheetHeight=NavigationCockpitLayoutPolicy.bottomSheetHeightDp(navigating,expanded)
+        val showDock=NavigationCockpitLayoutPolicy.workspaceDockVisible(navigating,expanded)
+        mapWorkspaceDock?.visibility=if(showDock)View.VISIBLE else View.GONE
+        mapWorkspaceDockDivider?.visibility=if(showDock)View.VISIBLE else View.GONE
         mapBottomChrome?.let { sheet ->
-            sheet.layoutParams=sheet.layoutParams.apply {
-                height=dp(if(expanded)378 else 232)
-            }
+            sheet.layoutParams=sheet.layoutParams.apply { height=dp(sheetHeight) }
             sheet.requestLayout()
         }
         mapReportAction?.let { report ->
             (report.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                params.bottomMargin=dp(if(expanded)410 else 270)
+                params.bottomMargin=dp(NavigationCockpitLayoutPolicy.actionReportBottomMarginDp(navigating,expanded))
                 report.layoutParams=params
             }
         }
         mapFloatingControls?.let { controls ->
+            (controls as? LinearLayout)?.getChildAt(0)?.visibility=if(navigating)View.GONE else View.VISIBLE
             (controls.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                params.bottomMargin=dp(if(expanded)168 else 116)
+                params.bottomMargin=dp(NavigationCockpitLayoutPolicy.floatingControlsBottomMarginDp(navigating,expanded))
                 controls.layoutParams=params
             }
         }
+        mapExternalNavigationAction?.visibility=if(navigating)View.GONE else View.VISIBLE
     }
 
     private fun setNavigationPresentation(active:Boolean) {
+        val exploreChromeVisible=NavigationCockpitLayoutPolicy.exploreChromeVisible(active,addStopMode)
+        mapTopChrome?.visibility=if(exploreChromeVisible)View.VISIBLE else View.GONE
         mapQuickFilters?.visibility=if(active)View.GONE else View.VISIBLE
-        navigationTopPanel?.visibility=if(active)View.VISIBLE else View.GONE
+        navigationTopPanel?.visibility=if(active && !addStopMode)View.VISIBLE else View.GONE
         if(active) {
-            mapSearchPanel?.visibility=View.GONE
+            if(!addStopMode) mapSearchPanel?.visibility=View.GONE
             mapOfferPulse?.visibility=View.GONE
-        } else refreshMapOfferPulse()
+        } else {
+            mapTopChrome?.visibility=View.VISIBLE
+            refreshMapOfferPulse()
+        }
+        setMapWorkspaceExpanded(mapWorkspaceExpanded)
+        if(mapStyleState.isReady) renderMapPlaces(force=true)
+        navigationStatus?.setTextColor(if(active)palette.accent else palette.warning)
+        navigationStatus?.textSize=if(active)12.5f else 9f
+        routeSummary?.textSize=if(active)18f else 12f
+        routeSummary?.maxLines=if(active)1 else 2
+        navigationTopPanel?.let { panel ->
+            (panel.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.height=dp(if(active)118 else 82)
+                params.topMargin=dp(if(active)12 else 98)
+                panel.layoutParams=params
+            }
+        }
+        navigationTopIcon?.textSize=if(active)40f else 34f
+        navigationTopDistance?.textSize=if(active)14f else 10f
+        navigationTopInstruction?.textSize=if(active)20f else 14f
+        mapReportAction?.let { report ->
+            val size=dp(if(active)56 else 50)
+            report.layoutParams=report.layoutParams.apply { width=size; height=size }
+        }
     }
 
     private fun updateNavigationTopPrompt(instruction:String,distanceMeters:Double?,modifier:String?) {
         navigationTopIcon?.text=NavigationPromptPolicy.turnGlyph(modifier)
         navigationTopDistance?.text=distanceMeters?.let { NavigationPromptPolicy.distanceLabel(it) } ?: "FOLLOW ROUTE"
         navigationTopInstruction?.text=instruction
+    }
+
+    private fun updateNavigationTripSummary(gpsLive:Boolean=true) {
+        val route=activeRoute ?: return
+        val summary=NavigationSummaryMath.calculate(
+            totalDistanceMeters=route.distanceKm*1000.0,
+            totalDurationMinutes=route.durationMinutes,
+            progressMeters=lastNavigationProgressMeters,
+            nowMillis=System.currentTimeMillis()
+        )
+        val gpsLabel=if(gpsLive) "GPS LIVE" else "GPS SEARCHING"
+        val status=if(summary==null) {
+            "$gpsLabel · ETA ESTIMATE UNAVAILABLE"
+        } else {
+            val arrival=android.text.format.DateFormat.format("HH:mm",summary.estimatedArrivalTimeMillis)
+            val remainingKm=summary.remainingDistanceMeters/1000.0
+            val remainingMinutes=kotlin.math.ceil(summary.remainingDurationMinutes).toInt().coerceAtLeast(0)
+            String.format(
+                Locale.US,
+                "%s · EST. ARRIVAL %s\\n%.1f KM LEFT · %d MIN · NO LIVE TRAFFIC",
+                gpsLabel,arrival,remainingKm,remainingMinutes
+            )
+        }
+        navigationStatus?.text=status
+        navigationStatus?.setTextColor(if(gpsLive)palette.accent else palette.warning)
+        navigationStatus?.visibility=if(navigating)View.VISIBLE else View.GONE
     }
 
     private fun refreshMapOfferPulse() {
@@ -1282,8 +1340,8 @@ class MainActivity : AppCompatActivity() {
             gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(8),0,0,0)
         }
-        navigationTopDistance=label("FOLLOW ROUTE",10f,palette.accent,true)
-        navigationTopInstruction=label("Continue along the highlighted route.",14f,palette.primaryText,true).apply {
+        navigationTopDistance=label("FOLLOW ROUTE",14f,palette.accent,true)
+        navigationTopInstruction=label("Continue along the highlighted route.",20f,palette.primaryText,true).apply {
             maxLines=2
             setPadding(0,dp(3),0,0)
         }
@@ -1291,8 +1349,8 @@ class MainActivity : AppCompatActivity() {
         promptText.addView(navigationTopInstruction)
         navigationPrompt.addView(promptText,LinearLayout.LayoutParams(0,-2,1f))
         navigationTopPanel=navigationPrompt
-        frame.addView(navigationPrompt,FrameLayout.LayoutParams(-1,dp(82),Gravity.TOP).apply {
-            setMargins(dp(12),dp(98),dp(12),0)
+        frame.addView(navigationPrompt,FrameLayout.LayoutParams(-1,dp(118),Gravity.TOP).apply {
+            setMargins(dp(12),dp(12),dp(12),0)
         })
 
         val searchPanel=LinearLayout(this).apply {
@@ -1314,6 +1372,7 @@ class MainActivity : AppCompatActivity() {
             mapSearchPanel?.visibility=View.GONE
             addStopMode=false
             routeDestinationInput?.hint="Search a place or destination"
+            setNavigationPresentation(navigating)
         },LinearLayout.LayoutParams(dp(58),dp(36)))
         searchPanel.addView(searchHeader)
         val resultsScroll=ScrollView(this).apply {
@@ -1423,6 +1482,7 @@ class MainActivity : AppCompatActivity() {
         routeSummary=label("Ready when you are · search a destination or explore nearby",12f,WHITE,true).apply {
             setPadding(0,dp(3),0,0)
             maxLines=2
+            ellipsize=android.text.TextUtils.TruncateAt.END
         }
         heading.addView(routeSummary)
         sheetHeader.addView(heading,LinearLayout.LayoutParams(0,-2,1f))
@@ -1447,9 +1507,9 @@ class MainActivity : AppCompatActivity() {
         }
         bottom.addView(mapAlertSummary,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(7) })
 
-        navigationStatus=label("GPS · NAVIGATION OFF",9f,AMBER,true).apply {
-            setPadding(0,dp(2),0,dp(4))
-            maxLines=1
+        navigationStatus=label("GPS · NAVIGATION OFF",12.5f,AMBER,true).apply {
+            setPadding(0,dp(5),0,dp(7))
+            maxLines=2
             visibility=View.GONE
         }
         bottom.addView(navigationStatus)
@@ -1509,13 +1569,17 @@ class MainActivity : AppCompatActivity() {
         routeActions?.addView(stopAction,LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(8) })
         addStopAction=action("Add stop",false){beginAddStop()}
         routeActions?.addView(addStopAction,LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(6) })
-        routeActions?.addView(action("Open Maps",false){openExternalNavigation()},
+        val externalAction=action("Open Maps",false){openExternalNavigation()}
+        mapExternalNavigationAction=externalAction
+        routeActions?.addView(externalAction,
             LinearLayout.LayoutParams(0,dp(46),1f).apply { marginStart=dp(6) })
         bottom.addView(routeActions,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(5) })
         // A map-native workspace dock replaces the conventional bottom tab bar on Drive.
         // These are real destinations, not decorative shortcuts, and preserve map state
         // through TabScreenHost while making Offers, Money and driver setup one tap away.
-        bottom.addView(divider(),LinearLayout.LayoutParams(-1,dp(1)).apply {
+        val dockDivider=divider()
+        mapWorkspaceDockDivider=dockDivider
+        bottom.addView(dockDivider,LinearLayout.LayoutParams(-1,dp(1)).apply {
             topMargin=dp(7)
             bottomMargin=dp(7)
         })
@@ -1529,12 +1593,15 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0,dp(40),1f).apply { marginEnd=dp(6) })
         workspaceDock.addView(action("YOU",false){showTab("YOU")},
             LinearLayout.LayoutParams(0,dp(40),1f))
+        mapWorkspaceDock=workspaceDock
         bottom.addView(workspaceDock,LinearLayout.LayoutParams(-1,dp(40)))
+        mapExternalNavigationAction=routeActions?.getChildAt(3)
         mapBottomChrome=bottom
+        setMapWorkspaceExpanded(false)
         bottom.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
             map?.let(::configureMapLibreOrnaments)
         }
-        frame.addView(bottom,FrameLayout.LayoutParams(-1,dp(232),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+        frame.addView(bottom,FrameLayout.LayoutParams(-1,dp(NavigationCockpitLayoutPolicy.bottomSheetHeightDp(navigating,false)),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(10),0,dp(10),dp(9))
         })
         updateMapChromePalette()
@@ -1695,6 +1762,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         addStopMode=true
+        setNavigationPresentation(navigating)
+        mapSearchPanel?.visibility=View.VISIBLE
         routeDestinationInput?.setText("")
         routeDestinationInput?.hint="Search for a stop"
         showJourneyStops(route)
@@ -1732,6 +1801,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun removeRouteStop(stop:DestinationCandidate) {
+        val resumeNavigation=navigating
         val route=activeRoute ?: return
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
         val origin=fix?.let { LatLng(it.latitude,it.longitude) }
@@ -1749,6 +1819,7 @@ class MainActivity : AppCompatActivity() {
                 val updated=RoutePlanner.planThroughCoordinates(origin,remaining)
                 uiCallbacks.post {
                     displayRoute(updated,origin,"UPDATED ROUTE")
+                    if(resumeNavigation) startNavigation()
                     Toast.makeText(this,"Stop removed from your BusyBee route",Toast.LENGTH_SHORT).show()
                 }
             } catch(error:Exception) {
@@ -1760,6 +1831,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addRouteStop(candidate:DestinationCandidate) {
+        val resumeNavigation=navigating
         val route=activeRoute ?: return
         val fix=lastLocation?.takeIf { System.currentTimeMillis()-it.time in 0..120000L }
         val origin=fix?.let { LatLng(it.latitude,it.longitude) }
@@ -1782,11 +1854,13 @@ class MainActivity : AppCompatActivity() {
                 uiCallbacks.post {
                     routeDestinationInput?.setText("")
                     displayRoute(updated,origin,"UPDATED ROUTE")
+                    if(resumeNavigation) startNavigation()
                     Toast.makeText(this,"Stop added to your BusyBee route",Toast.LENGTH_SHORT).show()
                 }
             } catch(error:Exception) {
                 uiCallbacks.post {
                     addStopMode=true
+                    setNavigationPresentation(navigating)
                     showMapSearchMessage("STOP NOT ADDED",error.message?.take(150) ?: "Check the connection and try again.")
                 }
             }
@@ -1940,7 +2014,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startNavigation() {
-        setMapWorkspaceExpanded(false)
         val route=activeRoute
         if(route==null) {
             Toast.makeText(this,"Plan a route first.",Toast.LENGTH_SHORT).show()
@@ -1968,7 +2041,7 @@ class MainActivity : AppCompatActivity() {
         setNavigationPresentation(true)
         setMapWorkspaceExpanded(false)
         followLocation=true
-        navigationStatus?.visibility=View.GONE
+        navigationStatus?.visibility=View.VISIBLE
         navigationInstruction?.visibility=View.GONE
         startNavigationAction?.visibility=View.GONE
         stopNavigationAction?.visibility=View.VISIBLE
@@ -1977,12 +2050,17 @@ class MainActivity : AppCompatActivity() {
         navigationAnnouncementStage=0
         val progress=RoutePlanner.progressMeters(LatLng(fix.latitude,fix.longitude),route.points)
         lastNavigationProgressMeters=progress
-        routeSummary?.text=String.format(Locale.US,"%.1f KM LEFT · %s",((route.distanceKm*1000.0-progress).coerceAtLeast(0.0))/1000.0,route.destinationName)
+        routeSummary?.text=route.destinationName
+        routeSummary?.visibility=View.VISIBLE
+        routeSummary?.textSize=18f
+        routeSummary?.maxLines=1
+        renderMapPlaces(force=true)
         driveSessionStore.markNavigating(progress)
         lastDriveSessionWriteAt=SystemClock.elapsedRealtime()
         navigationStepIndex=NavigationGuidance.initialStepIndex(route.steps,progress)
         startLocationUpdates()
         updateNavigationCamera(fix)
+        updateNavigationTripSummary(gpsLive=true)
         val next=route.steps.getOrNull(navigationStepIndex)?.takeIf { it.type!="depart" && it.type!="arrive" }
         if(next!=null) {
             val distance=next.distanceAlongRouteMeters-progress
@@ -2006,6 +2084,10 @@ class MainActivity : AppCompatActivity() {
         setNavigationPresentation(false)
         val arrived=message.equals("You have arrived",ignoreCase=true)
         mapStatus?.text=if(arrived)"● DESTINATION REACHED" else "● LOCATION LIVE"
+        routeSummary?.textSize=12f
+        routeSummary?.maxLines=2
+        navigationStatus?.setTextColor(palette.warning)
+        if(mapStyleState.isReady) renderMapPlaces(force=true)
         if(::driveSessionStore.isInitialized && activeRoute!=null) {
             if(arrived) driveSessionStore.markArrived() else driveSessionStore.markRoutePreview()
         }
@@ -2112,7 +2194,12 @@ class MainActivity : AppCompatActivity() {
                 nowElapsedRealtimeMs=SystemClock.elapsedRealtime(),
                 navigationMode=navigating
             )) {
-            if(navigating) mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
+            if(navigating) {
+                mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
+                navigationStatus?.text="GPS SEARCHING · HOLDING LAST POSITION\\nETA PAUSED UNTIL A NEW FIX"
+                navigationStatus?.setTextColor(palette.warning)
+                navigationStatus?.visibility=View.VISIBLE
+            }
             return
         }
         lastLocation=location
@@ -2320,6 +2407,7 @@ class MainActivity : AppCompatActivity() {
         placeMarkers.forEach { marker -> mapMarkerActions.remove(marker); active.removeAnnotation(marker) }
         placeMarkers.clear()
         placeMarkerFeatures.clear()
+        if(!NavigationCockpitLayoutPolicy.mapPlacesVisible(navigating)) return
         val center=active.cameraPosition.target ?: KRAKOW
         val eligible=mapPlaces.filter { feature ->
             MapPlaceRenderPolicy.isVisible(feature.kind,zoom,selectedLayers)
@@ -2422,7 +2510,8 @@ class MainActivity : AppCompatActivity() {
             lastDriveSessionWriteAt=sessionWriteAt
         }
         val remaining=(route.distanceKm*1000.0-progress).coerceAtLeast(0.0)
-        routeSummary?.text=String.format(Locale.US,"%.1f KM LEFT · %s",remaining/1000.0,route.destinationName)
+        routeSummary?.text=route.destinationName
+        updateNavigationTripSummary(gpsLive=true)
         if(remaining<35.0 || RoutePlanner.distanceMeters(current,route.destination)<35.0) {
             stopNavigation("You have arrived",announce=false)
             speak("You have arrived at your destination.")
@@ -2640,8 +2729,13 @@ class MainActivity : AppCompatActivity() {
         if(accepted) {
             acceptedLocationSample=candidate
             lastLocation=location
-        } else if(navigating && lastLocation?.let { System.currentTimeMillis()-it.time>10_000L }!=false) {
+        } else if(navigating && acceptedLocationSample?.let {
+                SystemClock.elapsedRealtime()-it.fixElapsedRealtimeMs>10_000L
+            }!=false) {
             mapStatus?.text="● WAITING FOR A RELIABLE GPS FIX"
+            navigationStatus?.text="GPS SEARCHING · HOLDING LAST POSITION\\nETA PAUSED UNTIL A NEW FIX"
+            navigationStatus?.setTextColor(palette.warning)
+            navigationStatus?.visibility=View.VISIBLE
         }
         return accepted
     }
