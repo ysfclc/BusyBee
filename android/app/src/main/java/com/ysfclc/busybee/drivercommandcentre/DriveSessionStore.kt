@@ -47,11 +47,17 @@ class DriveSessionStore(
     fun load(): DriveSessionSnapshot? {
         val raw = preferences.getString(KEY, null) ?: return null
         val decoded = DriveSessionCodec.decode(raw) ?: return null
-        if (decoded.phase == DriveSessionPhase.NAVIGATING) {
-            return decoded.copy(phase = DriveSessionPhase.INTERRUPTED, updatedAtMillis = now())
-                .also(::persist)
+        val phase = preferences.getString(PHASE_KEY, decoded.phase.name)
+            ?.let { runCatching { DriveSessionPhase.valueOf(it) }.getOrNull() } ?: decoded.phase
+        val progress = preferences.getString(PROGRESS_KEY, null)?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 } ?: decoded.progressMeters
+        val updatedAt = preferences.getLong(UPDATED_AT_KEY, decoded.updatedAtMillis)
+        val current = decoded.copy(phase = phase, progressMeters = progress, updatedAtMillis = updatedAt)
+        if (current.phase == DriveSessionPhase.NAVIGATING) {
+            return current.copy(phase = DriveSessionPhase.INTERRUPTED, updatedAtMillis = now())
+                .also(::persistMetadata)
         }
-        return decoded
+        return current
     }
 
     @Synchronized
@@ -66,7 +72,7 @@ class DriveSessionStore(
     @Synchronized
     fun markArrived() {
         val current = readRaw() ?: return
-        persist(current.copy(
+        persistMetadata(current.copy(
             phase = DriveSessionPhase.ARRIVED,
             progressMeters = (current.route.distanceKm * 1000.0).coerceAtLeast(current.progressMeters),
             updatedAtMillis = now()
@@ -75,30 +81,52 @@ class DriveSessionStore(
 
     @Synchronized
     fun clear() {
-        preferences.edit().remove(KEY).apply()
+        preferences.edit().remove(KEY).remove(PHASE_KEY).remove(PROGRESS_KEY).remove(UPDATED_AT_KEY).apply()
     }
 
     private fun update(phase: DriveSessionPhase?, progressMeters: Double?) {
         val current = readRaw() ?: return
         val progress = progressMeters ?: current.progressMeters
         require(progress.isFinite() && progress >= 0.0)
-        persist(current.copy(
+        persistMetadata(current.copy(
             phase = phase ?: current.phase,
             progressMeters = progress.coerceAtMost((current.route.distanceKm * 1000.0).coerceAtLeast(0.0)),
             updatedAtMillis = now()
         ))
     }
 
-    private fun readRaw(): DriveSessionSnapshot? =
-        preferences.getString(KEY, null)?.let(DriveSessionCodec::decode)
+    private fun readRaw(): DriveSessionSnapshot? {
+        val decoded = preferences.getString(KEY, null)?.let(DriveSessionCodec::decode) ?: return null
+        val phase = preferences.getString(PHASE_KEY, decoded.phase.name)
+            ?.let { runCatching { DriveSessionPhase.valueOf(it) }.getOrNull() } ?: decoded.phase
+        val progress = preferences.getString(PROGRESS_KEY, null)?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 } ?: decoded.progressMeters
+        return decoded.copy(
+            phase = phase,
+            progressMeters = progress,
+            updatedAtMillis = preferences.getLong(UPDATED_AT_KEY, decoded.updatedAtMillis)
+        )
+    }
 
     private fun persist(snapshot: DriveSessionSnapshot) {
         preferences.edit().putString(KEY, DriveSessionCodec.encode(snapshot)).apply()
+        persistMetadata(snapshot)
+    }
+
+    private fun persistMetadata(snapshot: DriveSessionSnapshot) {
+        preferences.edit()
+            .putString(PHASE_KEY, snapshot.phase.name)
+            .putString(PROGRESS_KEY, snapshot.progressMeters.toString())
+            .putLong(UPDATED_AT_KEY, snapshot.updatedAtMillis)
+            .apply()
     }
 
     companion object {
         internal const val PREFERENCES = "busybee_drive_session"
         private const val KEY = "active_drive_v1"
+        private const val PHASE_KEY = "active_drive_phase"
+        private const val PROGRESS_KEY = "active_drive_progress_m"
+        private const val UPDATED_AT_KEY = "active_drive_updated_at"
     }
 }
 
