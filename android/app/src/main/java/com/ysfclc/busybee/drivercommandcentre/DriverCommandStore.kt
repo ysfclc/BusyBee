@@ -230,6 +230,11 @@ class DriverCommandStore(context: Context) : SQLiteOpenHelper(context.applicatio
         };return out
     }
 
+    fun deleteNoticesForPlatform(platform: String): Int {
+        require(platform.isNotBlank())
+        return writableDatabase.delete("notices", "platform=?", arrayOf(platform))
+    }
+
     fun addItem(kind:String,title:String,details:String,dueAt:Long?,amount:Double?,uri:String?=null,recurrence:String?=null):Long {
         val v=ContentValues().apply { put("kind",kind);put("title",title);put("details",details);if(dueAt==null)putNull("due_at")else put("due_at",dueAt);if(amount==null)putNull("amount")else put("amount",amount);put("uri",uri);put("done",0);put("recurrence",recurrence) }
         return writableDatabase.insertOrThrow("driver_items",null,v)
