@@ -306,16 +306,31 @@ internal object VehicleMarkerMath {
 /** Vehicle-aware top-down marker. The base artwork points north; rotation is camera-compensated. */
 internal object MapMarkerArtwork {
     fun vehicle(context: Context, category: String = "Compact / sedan", rotationDegrees: Float = 0f): Bitmap {
-        val size = (58f * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+        val size = (68f * context.resources.displayMetrics.density).toInt().coerceAtLeast(56)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val scale = size / 58f
         canvas.save()
         canvas.scale(scale, scale)
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4436E7C1 }
+        canvas.drawCircle(29f, 29f, 28f, glow)
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88000000 }
         canvas.drawCircle(29f, 29f, 25f, shadow)
         val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF092A31.toInt() }
         canvas.drawCircle(29f, 29f, 23f, halo)
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF43E8C0.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+        }
+        canvas.drawCircle(29f, 29f, 22f, ring)
+        val direction = Path().apply {
+            moveTo(29f, 2f)
+            lineTo(23.5f, 12f)
+            lineTo(34.5f, 12f)
+            close()
+        }
+        canvas.drawPath(direction, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF43E8C0.toInt() })
 
         val normalised = category.lowercase(Locale.ROOT)
         val widthScale = when {
