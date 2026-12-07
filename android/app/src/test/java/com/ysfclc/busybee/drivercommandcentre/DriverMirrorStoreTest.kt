@@ -20,6 +20,125 @@ class DriverMirrorStoreTest {
     }
 
     @Test
+    fun downgradeFromNewerSchemaPreservesMirrorEvidenceAndUnknownColumns() {
+        val context = RuntimeEnvironment.getApplication()
+        context.deleteDatabase(databaseName)
+        val newer = context.openOrCreateDatabase(databaseName, 0, null)
+        newer.execSQL(
+            """CREATE TABLE imports(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_name TEXT NOT NULL,
+                imported_at INTEGER NOT NULL,
+                row_count INTEGER NOT NULL,
+                inserted_count INTEGER NOT NULL,
+                future_import TEXT
+            )"""
+        )
+        newer.execSQL(
+            """CREATE TABLE raw_evidence(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                import_id INTEGER NOT NULL,
+                row_number INTEGER NOT NULL,
+                fingerprint TEXT NOT NULL,
+                raw TEXT NOT NULL,
+                source_name TEXT NOT NULL,
+                future_evidence TEXT
+            )"""
+        )
+        newer.execSQL(
+            """CREATE TABLE records(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL UNIQUE,
+                import_id INTEGER NOT NULL,
+                platform TEXT NOT NULL,
+                record_type TEXT NOT NULL,
+                external_id TEXT,
+                occurred_at TEXT,
+                pickup TEXT,
+                dropoff TEXT,
+                distance_km REAL,
+                gross REAL,
+                fees REAL,
+                bonus REAL,
+                currency TEXT NOT NULL,
+                status TEXT,
+                raw TEXT NOT NULL,
+                source_name TEXT NOT NULL,
+                future_record TEXT
+            )"""
+        )
+        newer.execSQL(
+            """CREATE TABLE provider_events(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                provider TEXT NOT NULL,
+                dedupe_key TEXT NOT NULL,
+                event_time INTEGER NOT NULL,
+                received_at INTEGER NOT NULL,
+                event_blob TEXT NOT NULL,
+                future_event TEXT,
+                UNIQUE(provider,dedupe_key)
+            )"""
+        )
+        newer.execSQL(
+            """INSERT INTO imports(id,source_name,imported_at,row_count,inserted_count,future_import)
+               VALUES(1,'uber-export.csv',1800000000000,1,1,'keep-import')"""
+        )
+        newer.execSQL(
+            """INSERT INTO raw_evidence(id,import_id,row_number,fingerprint,raw,source_name,future_evidence)
+               VALUES(1,1,1,'trip-fingerprint','pickup=Old Town','uber-export.csv','keep-evidence')"""
+        )
+        newer.execSQL(
+            """INSERT INTO records(
+                id,fingerprint,import_id,platform,record_type,occurred_at,pickup,dropoff,distance_km,
+                gross,fees,bonus,currency,status,raw,source_name,future_record
+            ) VALUES(
+                1,'trip-fingerprint',1,'Uber','trip','2026-12-01T10:00:00Z',
+                'Old Town','Kazimierz',8.4,42.50,8.50,2.00,'PLN','driver-reviewed',
+                'Original trip evidence','uber-export.csv','keep-record'
+            )"""
+        )
+        newer.execSQL(
+            """INSERT INTO provider_events(id,provider,dedupe_key,event_time,received_at,event_blob,future_event)
+               VALUES(1,'UBER','event-1',1800000000000,1800000000100,'event-json','keep-event')"""
+        )
+        newer.version = 9
+        newer.close()
+
+        val store = DriverMirrorStore(context)
+        try {
+            val record = store.recent().single()
+            assertEquals("Uber", record.platform)
+            assertEquals("trip", record.type)
+            assertEquals(42.50, record.gross!!, 0.001)
+            assertEquals(8.4, record.distanceKm!!, 0.001)
+            assertEquals(null, record.durationMinutes)
+            assertEquals(null, record.parseConfidence)
+            assertEquals(42.50, store.summary().gross!!, 0.001)
+            assertEquals("uber-export.csv · 1 new / 1 rows", store.importHistory().single())
+            assertTrue(store.evidencePreview().single().contains("Original").not())
+            assertTrue(store.evidencePreview().single().contains("pickup=Old Town"))
+            assertEquals(listOf("event-json"), store.providerEventBlobs(10))
+            val futureValues = store.readableDatabase.rawQuery(
+                """SELECT i.future_import,e.future_evidence,r.future_record,p.future_event
+                   FROM imports i
+                   JOIN raw_evidence e ON e.import_id=i.id
+                   JOIN records r ON r.import_id=i.id
+                   JOIN provider_events p ON p.dedupe_key='event-1'
+                   WHERE i.id=1""".trimIndent(),
+                null
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                listOf(cursor.getString(0),cursor.getString(1),cursor.getString(2),cursor.getString(3))
+            }
+            assertEquals(listOf("keep-import","keep-evidence","keep-record","keep-event"), futureValues)
+            assertEquals(4, store.readableDatabase.version)
+        } finally {
+            store.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun retainsEveryRawImportRowWhileDeduplicatingCanonicalRecordsAcrossBatches() {
         val store = newStore()
         try {
