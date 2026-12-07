@@ -17,10 +17,13 @@ internal object MapIconPolicy {
     fun eventKind(category: String): MapEventMarkerKind {
         val value = category.trim().lowercase(Locale.ROOT)
         return when {
-            value.contains("roadwork") || value.contains("construction") -> MapEventMarkerKind.ROADWORKS
+            value.contains("roadwork") || value.contains("road work") || value.contains("construction") -> MapEventMarkerKind.ROADWORKS
             value.contains("closure") || value.contains("closed") -> MapEventMarkerKind.CLOSURE
-            value.contains("hazard") || value.contains("crash") || value.contains("accident") -> MapEventMarkerKind.HAZARD
-            value.contains("weather") -> MapEventMarkerKind.WEATHER
+            value.contains("flood") || value.contains("waterlogged") || value.contains("weather") ||
+                value.contains("snow") || value.contains("ice") -> MapEventMarkerKind.WEATHER
+            value.contains("hazard") || value.contains("crash") || value.contains("accident") ||
+                value.contains("pothole") || value.contains("surface") || value.contains("obstruction") ||
+                value.contains("debris") -> MapEventMarkerKind.HAZARD
             else -> MapEventMarkerKind.OTHER
         }
     }
@@ -183,16 +186,53 @@ internal object MapIconArtwork {
         }
     }
 
-    fun driverReport(context: Context, night: Boolean): Bitmap = bitmap(context, 58) { canvas ->
-        markerBase(canvas, night, mint)
-        val bubble = Path().apply {
-            moveTo(17f, 17f); lineTo(41f, 17f); quadTo(44f, 17f, 44f, 20f)
-            lineTo(44f, 34f); quadTo(44f, 37f, 41f, 37f); lineTo(29f, 37f)
-            lineTo(21f, 44f); lineTo(22f, 37f); lineTo(17f, 37f)
-            quadTo(14f, 37f, 14f, 34f); lineTo(14f, 20f); quadTo(14f, 17f, 17f, 17f); close()
+    fun driverReport(context: Context, category: String, night: Boolean): Bitmap {
+        val kind=MapIconPolicy.eventKind(category)
+        val accent=when(kind) {
+            MapEventMarkerKind.ROADWORKS -> amber
+            MapEventMarkerKind.CLOSURE, MapEventMarkerKind.HAZARD -> red
+            MapEventMarkerKind.WEATHER -> blue
+            MapEventMarkerKind.OTHER -> mint
         }
-        canvas.drawPath(bubble, paint(mint))
-        listOf(23f, 29f, 35f).forEach { canvas.drawCircle(it, 27f, 1.8f, paint(ink)) }
+        return bitmap(context,58) { canvas ->
+            markerBase(canvas,night,accent)
+            val bubble=Path().apply {
+                moveTo(17f,16f);lineTo(41f,16f);quadTo(45f,16f,45f,20f)
+                lineTo(45f,34f);quadTo(45f,38f,41f,38f);lineTo(30f,38f)
+                lineTo(21f,45f);lineTo(22f,38f);lineTo(17f,38f)
+                quadTo(13f,38f,13f,34f);lineTo(13f,20f);quadTo(13f,16f,17f,16f);close()
+            }
+            canvas.drawPath(bubble,paint(accent))
+            val foreground=Color.WHITE
+            when(kind) {
+                MapEventMarkerKind.ROADWORKS -> {
+                    val cone=Path().apply { moveTo(29f,20f);lineTo(37f,34f);lineTo(21f,34f);close() }
+                    canvas.drawPath(cone,paint(foreground))
+                    canvas.drawLine(25f,29f,33f,29f,paint(accent,Paint.Style.STROKE,2.2f))
+                }
+                MapEventMarkerKind.CLOSURE -> {
+                    val p=paint(foreground,Paint.Style.STROKE,3.2f)
+                    canvas.drawLine(23f,22f,35f,34f,p)
+                    canvas.drawLine(35f,22f,23f,34f,p)
+                }
+                MapEventMarkerKind.HAZARD -> {
+                    val triangle=Path().apply { moveTo(29f,20f);lineTo(38f,35f);lineTo(20f,35f);close() }
+                    canvas.drawPath(triangle,paint(foreground))
+                    canvas.drawLine(29f,25f,29f,30f,paint(accent,Paint.Style.STROKE,2.2f))
+                    canvas.drawCircle(29f,33f,1.1f,paint(accent))
+                }
+                MapEventMarkerKind.WEATHER -> {
+                    canvas.drawCircle(24f,27f,5f,paint(foreground))
+                    canvas.drawCircle(32f,25f,7f,paint(foreground))
+                    canvas.drawCircle(37f,29f,4f,paint(foreground))
+                    canvas.drawLine(23f,35f,21f,38f,paint(accent,Paint.Style.STROKE,2f))
+                    canvas.drawLine(31f,35f,29f,38f,paint(accent,Paint.Style.STROKE,2f))
+                }
+                MapEventMarkerKind.OTHER -> {
+                    listOf(22f,29f,36f).forEach { canvas.drawCircle(it,27f,2.1f,paint(foreground)) }
+                }
+            }
+        }
     }
 
     fun routeEndpoint(context: Context, destination: Boolean, night: Boolean): Bitmap = bitmap(context, 58) { canvas ->
