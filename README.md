@@ -8,6 +8,10 @@ BusyBee is an Android-native Driver Command Centre for independent drivers. It b
 
 The map is the default launch surface and uses the full display. It is the spatial workspace, not the whole product: the Mirror, capture/review workflow and driver operations remain equally core.
 
+## Current build plan
+
+- [Driver workflow build plan — 2026-12-07](docs/DRIVER_WORKFLOW_BUILD_PLAN_2026-12-07.md)
+
 ## Product contract
 
 - [Canonical product contract](docs/PRODUCT_CONTRACT.md)
