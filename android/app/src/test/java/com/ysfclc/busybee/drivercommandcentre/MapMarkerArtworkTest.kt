@@ -18,12 +18,28 @@ class MapMarkerArtworkTest {
         val bitmap = MapMarkerArtwork.vehicle(context, "Compact / sedan")
         try {
             val expectedSize = (76f * context.resources.displayMetrics.density).toInt()
-            assertTrue("Taxi marker must remain prominent at normal map zoom", bitmap.width >= expectedSize - 1)
+            assertTrue("Vehicle marker must remain prominent at normal map zoom", bitmap.width >= expectedSize - 1)
             assertTrue(bitmap.height >= expectedSize - 1)
             assertTrue(bitmap.hasAlpha())
             assertTrue("Marker corners must remain transparent", Color.alpha(bitmap.getPixel(0, 0)) == 0)
             val bodyPixelY = (bitmap.height * 40f / 72f).toInt()
             assertTrue("Vehicle body/glass must be visible", Color.alpha(bitmap.getPixel(bitmap.width / 2, bodyPixelY)) > 0)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun vehicleMarkerHasAVisibleForwardDirectionCue() {
+        val context = RuntimeEnvironment.getApplication()
+        val bitmap = MapMarkerArtwork.vehicle(context, "Compact / sedan")
+        try {
+            val x = bitmap.width / 2
+            val y = (bitmap.height * 5f / 72f).toInt().coerceIn(0, bitmap.height - 1)
+            val forwardCue = bitmap.getPixel(x, y)
+            assertTrue("Forward cue must be fully visible", Color.alpha(forwardCue) > 0)
+            assertTrue("Forward cue must use the navigation accent, not blend into the body",
+                Color.green(forwardCue) > Color.red(forwardCue))
         } finally {
             bitmap.recycle()
         }
