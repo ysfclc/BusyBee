@@ -2570,7 +2570,7 @@ class MainActivity : AppCompatActivity() {
         val radius=dp(13).toFloat()
         val area=RectF(pixel.x-radius,pixel.y-radius,pixel.x+radius,pixel.y+radius)
         val features:List<Feature> = runCatching {
-            active.queryRenderedFeatures(area, null as Array<String>?)
+            active.queryRenderedFeatures(area)
         }.getOrDefault(emptyList())
         val resolvedDetails:List<MapRenderedFeatureDetails> = features.mapNotNull { feature:Feature ->
             val properties=MapRenderedFeaturePolicy.propertyKeys.associateWith { key:String ->
