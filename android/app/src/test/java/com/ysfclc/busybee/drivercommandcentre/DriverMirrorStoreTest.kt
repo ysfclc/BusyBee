@@ -115,8 +115,7 @@ class DriverMirrorStoreTest {
             assertEquals(null, record.parseConfidence)
             assertEquals(42.50, store.summary().gross!!, 0.001)
             assertEquals("uber-export.csv · 1 new / 1 rows", store.importHistory().single())
-            assertTrue(store.evidencePreview().single().contains("Original").not())
-            assertTrue(store.evidencePreview().single().contains("pickup=Old Town"))
+            assertEquals("uber-export.csv · row 1\npickup=Old Town", store.evidencePreview().single())
             assertEquals(listOf("event-json"), store.providerEventBlobs(10))
             val futureValues = store.readableDatabase.rawQuery(
                 """SELECT i.future_import,e.future_evidence,r.future_record,p.future_event
