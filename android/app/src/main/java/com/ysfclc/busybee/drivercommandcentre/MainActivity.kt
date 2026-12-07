@@ -772,12 +772,41 @@ class MainActivity : AppCompatActivity() {
         val observationsResult=runCatching { captureStore.recent(50) }
         val noticesResult=runCatching { commands.notices(20) }
         val historyResult=runCatching { mirror.recent(100) }
-        val providerActivityResult=runCatching {
+        val providerEventsResult=runCatching {
             // Legacy stores are projected read-only into the same durable event ledger;
             // accessibility events already enter that ledger from the live service.
             LegacyProviderActivityProjector(commands,mirror).project(100)
-            ProviderJourneyStateReducer.reduce(SqliteProviderEventRepository(mirror).events(120))
+            SqliteProviderEventRepository(mirror).events(120)
         }
+        val providerActivityResult=providerEventsResult.map {
+            ProviderJourneyStateReducer.reduce(it,nowEpochMs)
+        }
+        val routeSession=activeRoute?.let { route ->
+            val origin=activeRouteOrigin ?: restoredDriveSession?.origin
+            origin?.let {
+                val phase=when {
+                    navigating -> DriveSessionPhase.NAVIGATING
+                    restoredDriveSession?.phase==DriveSessionPhase.INTERRUPTED -> DriveSessionPhase.INTERRUPTED
+                    restoredDriveSession?.phase==DriveSessionPhase.ARRIVED -> DriveSessionPhase.ARRIVED
+                    else -> DriveSessionPhase.ROUTE_PREVIEW
+                }
+                DriveSessionSnapshot(
+                    phase=phase,
+                    route=route,
+                    origin=it,
+                    progressMeters=lastNavigationProgressMeters,
+                    updatedAtMillis=nowEpochMs
+                )
+            }
+        }
+        val workspaceSnapshot=DriverWorkspaceStateBuilder.build(
+            nowEpochMs=nowEpochMs,
+            offers=offersResult.getOrDefault(emptyList()),
+            providerEvents=providerEventsResult.getOrDefault(emptyList()),
+            navigation=routeSession,
+            sources=workspaceSourceStatuses(nowEpochMs,noticesResult.getOrDefault(emptyList())),
+            pendingEvidenceReviewCount=observationsResult.getOrDefault(emptyList()).size
+        )
         val failures=listOf(
             "offers" to offersResult.exceptionOrNull(),
             "captured observations" to observationsResult.exceptionOrNull(),
@@ -794,7 +823,7 @@ class MainActivity : AppCompatActivity() {
                         observations=observationsResult.getOrDefault(emptyList()),
                         notices=noticesResult.getOrDefault(emptyList()),
                         history=historyResult.getOrDefault(emptyList()),
-                        providerActivity=providerActivityResult.getOrDefault(emptyList()),
+                        workspace=workspaceSnapshot,
                         rankedOffers=OfferEngine.rank(
                             liveOffers,
                             num("cost_per_km",0.85),
@@ -812,6 +841,55 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun workspaceSourceStatuses(nowEpochMs:Long, notices:List<CapturedNotice>):List<DriverSourceStatus> {
+        val providers=listOf(
+            Triple("uber","Uber","com.ubercab.driver"),
+            Triple("bolt","Bolt","ee.mtakso.driver")
+        )
+        return providers.flatMap { (id,label,packageName) ->
+            val captureEnabled=ConnectedAppStore.isAccessibilityCaptureEnabled(this,packageName)
+            val captureHealth=DriverCaptureHealth.snapshot(this,packageName)
+            val captureLast=captureHealth.lastSavedAt ?: captureHealth.lastEventAt
+            val capturePermission=isDriverAppLiveListenerEnabled()
+            val captureState=when {
+                !captureEnabled -> DriverSourceHealth.DISABLED
+                !capturePermission -> DriverSourceHealth.NEEDS_PERMISSION
+                captureLast==null -> DriverSourceHealth.READY_NO_SIGNAL
+                DriverOfferFreshnessPolicy.isFresh(captureLast,nowEpochMs) -> DriverSourceHealth.RECEIVING
+                else -> DriverSourceHealth.STALE
+            }
+            val notificationEnabled=ConnectedAppStore.isNotificationCaptureEnabled(this,packageName)
+            val notificationLast=notices.filter { it.platform.contains(label,true) }
+                .maxOfOrNull { it.capturedAt }
+            val notificationPermission=notificationAccessEnabled()
+            val notificationState=when {
+                !notificationEnabled -> DriverSourceHealth.DISABLED
+                !notificationPermission -> DriverSourceHealth.NEEDS_PERMISSION
+                notificationLast==null -> DriverSourceHealth.READY_NO_SIGNAL
+                DriverOfferFreshnessPolicy.isFresh(notificationLast,nowEpochMs) -> DriverSourceHealth.RECEIVING
+                else -> DriverSourceHealth.STALE
+            }
+            listOf(
+                DriverSourceStatus(
+                    id="$id-accessibility",
+                    label="$label visible UI",
+                    enabled=captureEnabled,
+                    health=captureState,
+                    lastSignalAtEpochMs=captureLast,
+                    detail=if(captureEnabled && !capturePermission) "Android Accessibility permission required" else captureHealth.lastOutcome
+                ),
+                DriverSourceStatus(
+                    id="$id-notifications",
+                    label="$label notifications",
+                    enabled=notificationEnabled,
+                    health=notificationState,
+                    lastSignalAtEpochMs=notificationLast,
+                    detail=if(notificationEnabled && !notificationPermission) "Android notification access required" else null
+                )
+            )
         }
     }
 
