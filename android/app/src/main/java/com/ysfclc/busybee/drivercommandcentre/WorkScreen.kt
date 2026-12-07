@@ -85,7 +85,7 @@ fun WorkScreen(
     observations: List<NativeDriverObservation>,
     notices: List<CapturedNotice>,
     history: List<DriverRecord>,
-    providerActivity: List<ProviderActivityState> = emptyList(),
+    workspace: DriverWorkspaceSnapshot,
     rankedOffers: List<RankedOffer> = emptyList(),
     unrankedCurrencyCount: Int = 0,
     loadError: String? = null,
@@ -103,14 +103,10 @@ fun WorkScreen(
     var confirmSkip by remember { mutableStateOf<Long?>(null) }
     var confirmDelete by remember { mutableStateOf<Long?>(null) }
 
-    val pendingOffers = offers.filter { it.status.equals("pending", ignoreCase = true) }
-    val nowEpochMs = System.currentTimeMillis()
-    val livePendingOffers = pendingOffers.filter {
-        DriverOfferFreshnessPolicy.isFresh(it.capturedAt, nowEpochMs)
-    }
-    val earlierPendingOffers = pendingOffers.filterNot {
-        DriverOfferFreshnessPolicy.isFresh(it.capturedAt, nowEpochMs)
-    }
+    val nowEpochMs = workspace.generatedAtEpochMs
+    val livePendingOffers = workspace.freshOffers
+    val earlierPendingOffers = workspace.staleOffers
+    val providerActivity = workspace.providerActivity
     val trips = history.filter { it.type.lowercase(Locale.ROOT) in TRIP_TYPES }
     val normalizedQuery = query.trim().lowercase(Locale.ROOT)
 
@@ -175,6 +171,8 @@ fun WorkScreen(
                 WorkTab("Trips", trips.size, section == WorkSection.TRIPS, Modifier.weight(1f)) { section = WorkSection.TRIPS }
                 WorkTab("Activity", history.size + offers.size + observations.size + notices.size, section == WorkSection.ACTIVITY, Modifier.weight(1f)) { section = WorkSection.ACTIVITY }
             }
+            Spacer(Modifier.height(BusyBeeSpace.x3))
+            WorkspaceContextStrip(workspace)
         }
 
         if (loadError != null) {
@@ -923,4 +921,75 @@ private fun parseTimestamp(value: String): Long = try {
     Instant.parse(value).toEpochMilli()
 } catch (_: DateTimeParseException) {
     0L
+}
+
+
+@Composable
+private fun WorkspaceContextStrip(snapshot: DriverWorkspaceSnapshot) {
+    val colors = LocalBusyBeeColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surfaceSunken,
+        shape = BusyBeeShape.card
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = BusyBeeSpace.x3, vertical = BusyBeeSpace.x2),
+            verticalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                WorkspaceMetric("FRESH OFFERS", snapshot.freshOffers.size.toString())
+                WorkspaceMetric("TO REVIEW", snapshot.pendingEvidenceReviewCount.toString())
+                WorkspaceMetric(
+                    "SOURCES",
+                    if (snapshot.enabledSourceCount == 0) "—"
+                    else "${snapshot.receivingSourceCount}/${snapshot.enabledSourceCount}"
+                )
+            }
+            val providerLine = snapshot.activeProviderTrip?.let {
+                "${ProviderJourneyStateReducer.sourceLabel(it)} · ${it.provider.name} TRIP OBSERVED"
+            } ?: snapshot.focusedProviderEvent?.let {
+                ProviderJourneyStateReducer.statusLabel(
+                    it,
+                    ProviderJourneyStateReducer.isFresh(it, snapshot.generatedAtEpochMs)
+                )
+            } ?: "No provider trip observed"
+            Text(
+                providerLine,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            snapshot.navigation?.let { route ->
+                val remainingKm = String.format(Locale.US, "%.1f km left", route.remainingMeters / 1000.0)
+                Text(
+                    "ROUTE · ${route.destination} · $remainingKm · ${route.phase.name.replace('_', ' ')}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceMetric(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = LocalBusyBeeColors.current.textSecondary
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            color = LocalBusyBeeColors.current.textPrimary,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
 }
