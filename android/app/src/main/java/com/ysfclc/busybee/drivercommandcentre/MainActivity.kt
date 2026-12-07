@@ -2569,12 +2569,15 @@ class MainActivity : AppCompatActivity() {
         val radius=dp(13).toFloat()
         val area=RectF(pixel.x-radius,pixel.y-radius,pixel.x+radius,pixel.y+radius)
         val features=runCatching { active.queryRenderedFeatures(area,null) }.getOrDefault(emptyList())
-        val details=features.mapNotNull { feature ->
+        val resolvedDetails:List<MapRenderedFeatureDetails> = features.mapNotNull { feature ->
             val properties=MapRenderedFeaturePolicy.propertyKeys.associateWith { key ->
                 runCatching { feature.getStringProperty(key) }.getOrNull().orEmpty()
             }
             MapRenderedFeaturePolicy.describe(properties)
-        }.maxByOrNull { it.priority }
+        }
+        val details:MapRenderedFeatureDetails? = resolvedDetails.maxByOrNull { candidate:MapRenderedFeatureDetails ->
+            candidate.priority
+        }
         if(details==null) return false
         showMapDestinationDetails(
             title=details.title,
@@ -3452,7 +3455,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun captureTimestampLabel(epochMillis:Long?):String =
         epochMillis?.takeIf { it>0L }?.let {
-            String.format(Locale.getDefault(),"%1$tF %1$tR",it)
+            String.format(Locale.getDefault(),"%1\$tF %1\$tR",it)
         } ?: "never"
 
     private fun captureOutcomeLabel(value:String):String=when(value) {
