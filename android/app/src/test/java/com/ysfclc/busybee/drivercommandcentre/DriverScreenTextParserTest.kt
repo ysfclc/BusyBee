@@ -109,6 +109,20 @@ class DriverScreenTextParserTest {
     }
 
     @Test
+    fun retainsOrdinaryScreensFromAnExplicitlySelectedDriverApp() {
+        val parsed = DriverScreenTextParser.parse(
+            platform = "Uber",
+            text = "You're online\nFind trips nearby\nExplore the map\nAccount and preferences",
+            capturedAt = 1_800_000_000_000L,
+            sourceType = "ACCESSIBILITY_UI"
+        )
+
+        assertNotNull(parsed)
+        assertEquals("DRIVER SCREEN", parsed?.screenType)
+        assertEquals("ACCESSIBILITY_UI", parsed?.sourceType)
+    }
+
+    @Test
     fun ignoresUnrelatedDriverAppScreenText() {
         assertNull(
             DriverScreenTextParser.parse(

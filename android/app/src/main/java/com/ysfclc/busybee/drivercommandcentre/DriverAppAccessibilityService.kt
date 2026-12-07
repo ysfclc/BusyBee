@@ -37,54 +37,80 @@ class DriverAppAccessibilityService : AccessibilityService() {
         if (!ConnectedAppStore.isAccessibilityCaptureEnabled(applicationContext, packageName)) return
 
         val now = System.currentTimeMillis()
-        if (now - (lastReadAtByPackage[packageName] ?: 0L) < MIN_EVENT_INTERVAL_MS) return
-        lastReadAtByPackage[packageName] = now
+        DriverCaptureHealth.recordAccessibilityEvent(applicationContext, packageName, now)
+        if (now - (lastReadAtByPackage[packageName] ?: 0L) < MIN_EVENT_INTERVAL_MS) {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "throttled")
+            return
+        }
 
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != packageName) return
+        val root = rootInActiveWindow ?: run {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "no_active_window")
+            return
+        }
+        if (root.packageName?.toString() != packageName) {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "wrong_active_package")
+            return
+        }
+        lastReadAtByPackage[packageName] = now
         val visibleText = collectVisibleText(root)
-        if (visibleText.length < MIN_TEXT_LENGTH) return
+        if (visibleText.length < MIN_TEXT_LENGTH) {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "no_readable_text")
+            return
+        }
+        DriverCaptureHealth.recordReadableScreen(applicationContext, packageName, now)
 
         val parsed = DriverScreenTextParser.parse(
             platform = platform,
             text = visibleText,
             capturedAt = now,
             sourceType = "ACCESSIBILITY_UI"
-        ) ?: return
+        ) ?: run {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "no_readable_text")
+            return
+        }
         val fingerprint = sha256(platform + "\u0000" + parsed.screenType + "\u0000" + parsed.visibleText)
         if (fingerprint == lastSnapshotFingerprintByPackage[packageName] &&
             now - (lastSnapshotAtByPackage[packageName] ?: 0L) < DUPLICATE_WINDOW_MS
-        ) return
+        ) {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "duplicate")
+            return
+        }
         lastSnapshotFingerprintByPackage[packageName] = fingerprint
         lastSnapshotAtByPackage[packageName] = now
 
         val rowId = runCatching {
             captureStore.save(parsed)
         }.getOrElse {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "database_error")
             Log.w(TAG, "Could not persist a driver-app observation", it)
             -1L
         }
         if (rowId > 0L) {
+            DriverCaptureHealth.recordSaved(applicationContext, packageName, now)
+            // Refresh BusyBee's open inbox/source status for every saved screen, not only
+            // screens which the stricter provider-lifecycle projector can classify.
+            applicationContext.sendBroadcast(
+                Intent(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED)
+                    .setPackage(applicationContext.packageName)
+            )
             ProviderScreenEventProjector.project(parsed,rowId,packageName,now)?.let { providerEvent ->
                 providerEventExecutor.execute {
                     runCatching {
                         val repository=SqliteProviderEventRepository(mirrorStore)
-                        val result=ProviderEventIngestor(repository).ingest(listOf(providerEvent))
-                        if(result.accepted>0) {
-                            applicationContext.sendBroadcast(
-                                Intent(ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED)
-                                    .setPackage(applicationContext.packageName)
-                            )
-                        }
+                        ProviderEventIngestor(repository).ingest(listOf(providerEvent))
                     }.onFailure { error -> Log.w(TAG,"Could not ingest scoped provider event",error) }
                 }
             }
-            DriverAlertManager.notifyDriverAppUpdate(
-                applicationContext,
-                platform,
-                parsed.screenType,
-                "Android live UI listener"
-            )
+            if (parsed.screenType != "DRIVER SCREEN") {
+                DriverAlertManager.notifyDriverAppUpdate(
+                    applicationContext,
+                    platform,
+                    parsed.screenType,
+                    "Android live UI listener"
+                )
+            }
+        } else {
+            DriverCaptureHealth.recordOutcome(applicationContext, packageName, "duplicate")
         }
     }
 

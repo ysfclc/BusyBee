@@ -43,9 +43,9 @@ class SolarLightingTest {
         val dusk = BusyBeePalettes.forPhase(DaylightPhase.DUSK)
         val night = BusyBeePalettes.forPhase(DaylightPhase.NIGHT)
 
-        assertEquals("https://tiles.openfreemap.org/styles/liberty", day.mapStyleUri)
-        assertEquals("asset://busybee-night.json", dusk.mapStyleUri)
-        assertEquals("asset://busybee-night.json", night.mapStyleUri)
+        assertEquals("https://tiles.openfreemap.org/styles/bright", day.mapStyleUri)
+        assertEquals("https://tiles.openfreemap.org/styles/dark", dusk.mapStyleUri)
+        assertEquals("https://tiles.openfreemap.org/styles/dark", night.mapStyleUri)
         assertNotEquals(day.accent, night.accent)
         assertNotEquals(day.background, night.background)
     }

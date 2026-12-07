@@ -13,6 +13,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.PointF
+import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.Typeface
@@ -69,6 +71,7 @@ import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.geojson.Feature
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -99,7 +102,8 @@ class MainActivity : AppCompatActivity() {
     private val mapStyleState=MapStyleState()
     private var lastLocation:Location?=null
     private var acceptedLocationSample:NavigationLocationSample?=null
-    private var tilted=true
+    private var tilted=false
+    private var activeLoadedStyle:Style?=null
     private var selectedTab="DRIVE"
     private var daylightPhase=DaylightPhase.NIGHT
     private var palette=BusyBeePalettes.forPhase(daylightPhase)
@@ -228,6 +232,7 @@ class MainActivity : AppCompatActivity() {
             if(intent?.action==ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED) {
                 refreshMapNavigationAlert(force=true)
                 refreshMapOfferPulse()
+                if(selectedTab=="WORK" || selectedTab=="SOURCES" || selectedTab=="YOU") showTab(selectedTab)
             }
         }
     }
@@ -317,6 +322,9 @@ class MainActivity : AppCompatActivity() {
             uiCallbacks.post {
                 CrashDiagnostics.record(this,"map:ready")
                 map=instance
+                instance.addOnMapClickListener { coordinate ->
+                    handleRenderedMapTap(instance,coordinate)
+                }
                 instance.setOnMarkerClickListener { marker ->
                     val action=mapMarkerActions[marker]
                     if(action==null) false else {
@@ -340,6 +348,7 @@ class MainActivity : AppCompatActivity() {
                 val initialStyleUri=palette.mapStyleUri
                 activeMapStyleUri=initialStyleUri
                 instance.setStyle(Style.Builder().fromUri(initialStyleUri)) { loadedStyle ->
+                    activeLoadedStyle=loadedStyle
                     applyLocalRoadLabels(loadedStyle)
                     install3DBuildings(loadedStyle)
                     if(activeMapStyleUri==initialStyleUri) {
@@ -423,7 +432,7 @@ class MainActivity : AppCompatActivity() {
         if (!mapStyleState.claimActivation(isResumed = true, hasMap = true)) return
 
         val initialTarget = lastLocation?.let { LatLng(it.latitude, it.longitude) } ?: KRAKOW
-        activeMap.cameraPosition = CameraPosition.Builder().target(initialTarget).zoom(15.0).tilt(48.0).build()
+        activeMap.cameraPosition = CameraPosition.Builder().target(initialTarget).zoom(15.5).tilt(if(tilted)48.0 else 0.0).build()
         lastLocation?.let(::updateDriverLocation)
         renderRoadEvents()
         renderMapPlaces()
@@ -510,10 +519,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateMapChromePalette() {
-        mapTopChrome?.background=rounded(palette.overlay,26)
-        mapBottomChrome?.background=rounded(palette.overlay,27)
-        mapSearchPanel?.background=rounded(palette.overlay,24)
-        mapFloatingControls?.background=rounded(palette.overlay,22)
+        mapTopChrome?.background=rounded(palette.overlay,18)
+        mapBottomChrome?.background=rounded(palette.overlay,20)
+        mapSearchPanel?.background=rounded(palette.overlay,18)
+        mapFloatingControls?.background=rounded(palette.overlay,16)
         mapReportAction?.background=rounded(palette.overlay,18)
         mapOfferPulse?.background=rounded(palette.overlay,18)
         mapAlertSummary?.apply {
@@ -566,7 +575,9 @@ class MainActivity : AppCompatActivity() {
         activeMapStyleUri=nextStyle
         mapStyleState.markLoading()
         try {
+            activeLoadedStyle=null
             active.setStyle(Style.Builder().fromUri(nextStyle)) { loadedStyle ->
+                activeLoadedStyle=loadedStyle
                 applyLocalRoadLabels(loadedStyle)
                 install3DBuildings(loadedStyle)
                 if(activeMapStyleUri==nextStyle) {
@@ -754,6 +765,10 @@ class MainActivity : AppCompatActivity() {
     private fun buildWorkScreen():View {
         val captureStore=DriverAppCaptureStore(this)
         val offersResult=runCatching { commands.offers() }
+        val nowEpochMs=System.currentTimeMillis()
+        val liveOffers=offersResult.getOrDefault(emptyList()).filter {
+            it.status.equals("pending",true) && DriverOfferFreshnessPolicy.isFresh(it.capturedAt,nowEpochMs)
+        }
         val observationsResult=runCatching { captureStore.recent(50) }
         val noticesResult=runCatching { commands.notices(20) }
         val historyResult=runCatching { mirror.recent(100) }
@@ -781,15 +796,13 @@ class MainActivity : AppCompatActivity() {
                         history=historyResult.getOrDefault(emptyList()),
                         providerActivity=providerActivityResult.getOrDefault(emptyList()),
                         rankedOffers=OfferEngine.rank(
-                            offersResult.getOrDefault(emptyList()),
+                            liveOffers,
                             num("cost_per_km",0.85),
                             num("min_per_hour",35.0),
                             num("max_pickup",8.0),
                             num("min_rating",0.0)
                         ),
-                        unrankedCurrencyCount=offersResult.getOrDefault(emptyList()).count {
-                            it.status.equals("pending",true) && !it.currency.equals("PLN",true)
-                        },
+                        unrankedCurrencyCount=liveOffers.count { !it.currency.equals("PLN",true) },
                         loadError=failures.takeIf { it.isNotEmpty() }?.joinToString(),
                         onRetry={ safeUiAction("reload Work data") { showTab("WORK") } },
                         onOpenOffer={ platform -> safeUiAction("open driver app") { openPlatform(platform) } },
@@ -1007,7 +1020,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mapQuickLayerChip(layer:String,title:String):TextView {
-        val chip=label(title,10f,if(selectedLayers.contains(layer))WHITE else MUTED,true).apply {
+        val chip=label(title,11f,if(selectedLayers.contains(layer))WHITE else MUTED,true).apply {
             gravity=Gravity.CENTER
             minHeight=dp(44)
             setPadding(dp(14),0,dp(14),0)
@@ -1195,14 +1208,18 @@ class MainActivity : AppCompatActivity() {
             pulse.visibility=View.VISIBLE
             return
         }
-        val pending=runCatching { commands.offers().filter { it.status.equals("pending",true) } }.getOrDefault(emptyList())
+        val pending=runCatching {
+            commands.offers().filter {
+                it.status.equals("pending",true) && DriverOfferFreshnessPolicy.isFresh(it.capturedAt,now)
+            }
+        }.getOrDefault(emptyList())
         if(pending.isEmpty()) {
             val observedEvent=latestProviderEvent
-            if(observedEvent==null) {
+            val fresh=observedEvent?.let { ProviderJourneyStateReducer.isFresh(it,now) }==true
+            if(observedEvent==null || !fresh) {
                 pulse.visibility=View.GONE
                 return
             }
-            val fresh=ProviderJourneyStateReducer.isFresh(observedEvent,now)
             val providerLabel=when(observedEvent.provider) {
                 ProviderId.UBER -> "UBER"
                 ProviderId.BOLT -> "BOLT"
@@ -1291,7 +1308,7 @@ class MainActivity : AppCompatActivity() {
         val top=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(9),dp(9),dp(9),dp(8))
-            background=rounded(palette.overlay,26)
+            background=rounded(palette.overlay,18)
             elevation=dp(10).toFloat()
         }
         val searchRow=LinearLayout(this).apply {
@@ -1412,7 +1429,7 @@ class MainActivity : AppCompatActivity() {
         val searchPanel=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(15),dp(13),dp(15),dp(13))
-            background=rounded(palette.overlay,24)
+            background=rounded(palette.overlay,18)
             elevation=dp(14).toFloat()
             visibility=View.GONE
         }
@@ -1449,7 +1466,7 @@ class MainActivity : AppCompatActivity() {
             orientation=LinearLayout.VERTICAL
             gravity=Gravity.CENTER
             setPadding(dp(5),dp(5),dp(5),dp(5))
-            background=rounded(palette.overlay,22)
+            background=rounded(palette.overlay,16)
             elevation=dp(9).toFloat()
         }
         threeDButton=action(if(tilted)"3D" else "2D",false){toggleMapTilt()}.apply {
@@ -1499,7 +1516,7 @@ class MainActivity : AppCompatActivity() {
         val bottom=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(15),dp(8),dp(15),dp(13))
-            background=rounded(palette.overlay,27)
+            background=rounded(palette.overlay,20)
             elevation=dp(16).toFloat()
         }
         val handleHit=FrameLayout(this).apply {
@@ -1674,8 +1691,48 @@ class MainActivity : AppCompatActivity() {
         showTab("SOURCES")
     }
 
+    private fun toggleDriverAppUi(platform:String) {
+        val packageName=when(platform.lowercase(Locale.ROOT)) {
+            "uber" -> "com.ubercab.driver"
+            "bolt" -> "ee.mtakso.driver"
+            else -> null
+        } ?: return
+        if(!isDriverAppLiveListenerEnabled()) {
+            openLiveListenerSettings()
+            return
+        }
+        val enabled=ConnectedAppStore.isAccessibilityCaptureEnabled(this,packageName)
+        ConnectedAppStore.setAccessibilityCaptureEnabled(this,packageName,!enabled)
+        Toast.makeText(
+            this,
+            if(enabled) "$platform live screen reading paused." else "$platform live screen reading enabled.",
+            Toast.LENGTH_SHORT
+        ).show()
+        showTab("YOU")
+    }
+
     private fun launchDriverScreenCapture(platform:String) {
-        promptOtherPlatformCapture()
+        val packageName=when(platform.lowercase(Locale.ROOT)) {
+            "uber" -> "com.ubercab.driver"
+            "bolt" -> "ee.mtakso.driver"
+            else -> null
+        }
+        if(packageName==null) {
+            Toast.makeText(this,"No live screen adapter is configured for $platform.",Toast.LENGTH_LONG).show()
+            showTab("SOURCES")
+            return
+        }
+        if(!isDriverAppLiveListenerEnabled()) {
+            Toast.makeText(this,"Enable BusyBee in Android Accessibility Settings first.",Toast.LENGTH_LONG).show()
+            openLiveListenerSettings()
+            return
+        }
+        if(!ConnectedAppStore.isAccessibilityCaptureEnabled(this,packageName)) {
+            Toast.makeText(this,"Turn on visible UI for $platform in Sources first.",Toast.LENGTH_LONG).show()
+            showTab("SOURCES")
+            return
+        }
+        openPlatform(platform)
     }
 
     private fun stopDriverScreenCapture() {
@@ -2236,6 +2293,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         tilted=!tilted
+        activeLoadedStyle?.let(::install3DBuildings)
         val current=map?.cameraPosition
         if(current!=null) {
             map?.animateCamera(CameraUpdateFactory.newCameraPosition(
@@ -2401,30 +2459,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun install3DBuildings(style:Style) {
         val buildingColor=when(daylightPhase) {
-            DaylightPhase.DAY -> Color.rgb(183,202,190)
-            // Dusk and night share the same bundled BusyBee Night style.
-            DaylightPhase.DUSK, DaylightPhase.NIGHT -> Color.rgb(91,119,132)
+            DaylightPhase.DAY -> Color.rgb(169,178,169)
+            DaylightPhase.DUSK, DaylightPhase.NIGHT -> Color.rgb(65,83,91)
         }
+        val visibility=if(tilted)"visible" else "none"
         val existing=style.getLayer("building-3d") as? FillExtrusionLayer
         if(existing!=null) {
             existing.setProperties(
                 PropertyFactory.fillExtrusionColor(buildingColor),
-                PropertyFactory.fillExtrusionOpacity(0.94f)
+                PropertyFactory.fillExtrusionOpacity(0.68f),
+                PropertyFactory.visibility(visibility)
             )
             return
         }
-        if(style.getLayer("busybee-3d-buildings")!=null) return
+        val added=style.getLayer("busybee-3d-buildings") as? FillExtrusionLayer
+        if(added!=null) {
+            added.setProperties(PropertyFactory.visibility(visibility))
+            return
+        }
+        if(!tilted) return
         val sourceId=listOf("openmaptiles","openfreemap").firstOrNull { style.getSource(it)!=null } ?: return
         runCatching {
             val layer=FillExtrusionLayer("busybee-3d-buildings",sourceId).apply {
                 sourceLayer="building"
-                minZoom=15f
+                minZoom=16.5f
                 setFilter(Expression.all(Expression.has("render_height"),Expression.has("render_min_height")))
                 setProperties(
                     PropertyFactory.fillExtrusionColor(buildingColor),
                     PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                     PropertyFactory.fillExtrusionBase(Expression.get("render_min_height")),
-                    PropertyFactory.fillExtrusionOpacity(0.94f)
+                    PropertyFactory.fillExtrusionOpacity(0.68f),
+                    PropertyFactory.visibility("visible")
                 )
             }
             val firstLabelLayer=style.layers.firstOrNull { it is SymbolLayer }?.id
@@ -2493,6 +2558,38 @@ class MainActivity : AppCompatActivity() {
                 mapMarkerActions[marker]={showMapPlaceDetails(feature)}
             }
         }
+    }
+
+    /**
+     * Resolve taps against the rendered vector basemap as well as BusyBee's own POI
+     * annotations. This makes streets, named buildings and mapped venues discoverable.
+     */
+    private fun handleRenderedMapTap(active:MapLibreMap,coordinate:LatLng):Boolean {
+        if(!mapStyleState.isReady || isFinishing || isDestroyed) return false
+        val pixel=active.projection.toScreenLocation(coordinate)
+        val radius=dp(13).toFloat()
+        val area=RectF(pixel.x-radius,pixel.y-radius,pixel.x+radius,pixel.y+radius)
+        val features:List<Feature> = runCatching {
+            active.queryRenderedFeatures(area)
+        }.getOrDefault(emptyList())
+        val resolvedDetails:List<MapRenderedFeatureDetails> = features.mapNotNull { feature:Feature ->
+            val properties=MapRenderedFeaturePolicy.propertyKeys.associateWith { key:String ->
+                runCatching { feature.getStringProperty(key) }.getOrNull().orEmpty()
+            }
+            MapRenderedFeaturePolicy.describe(properties)
+        }
+        val details:MapRenderedFeatureDetails? = resolvedDetails.maxByOrNull { candidate:MapRenderedFeatureDetails ->
+            candidate.priority
+        }
+        if(details==null) return false
+        showMapDestinationDetails(
+            title=details.title,
+            detail=details.detail,
+            point=coordinate,
+            sourceLabel=details.category,
+            allowSave=true
+        )
+        return true
     }
 
     /** Opens one consistent destination panel for POIs, route markers, road events and reports. */
@@ -2786,12 +2883,16 @@ class MainActivity : AppCompatActivity() {
             }
         reportMarkers.forEach{marker->mapMarkerActions.remove(marker);active.removeAnnotation(marker)};reportMarkers.clear()
         if(selectedLayers.contains("Driver reports")) {
-            val reportIcon=factory.fromBitmap(MapIconArtwork.driverReport(this,night))
             commands.roadReports().forEach{r->
                 val reportPoint=LatLng(r.latitude,r.longitude)
-                active.addMarker(MarkerOptions().position(reportPoint).title(r.category).snippet(r.description+" · Private driver report").icon(reportIcon))?.let { marker ->
+                val reportIcon=factory.fromBitmap(MapIconArtwork.driverReport(this,r.category,night))
+                val recordedAt=captureTimestampLabel(r.createdAt)
+                val reportDetail="${r.description} · Reported ${recordedAt} · Private to this device"
+                active.addMarker(MarkerOptions().position(reportPoint).title(r.category).snippet(reportDetail).icon(reportIcon))?.let { marker ->
                     reportMarkers.add(marker)
-                    mapMarkerActions[marker]={showMapDestinationDetails(r.category,r.description+" · Private driver report",reportPoint,"PRIVATE REPORT")}
+                    mapMarkerActions[marker]={
+                        showMapDestinationDetails(r.category,reportDetail,reportPoint,"DRIVER REPORT",allowSave=true)
+                    }
                 }
             }
         }
@@ -3355,45 +3456,86 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun captureTimestampLabel(epochMillis:Long?):String =
+        epochMillis?.takeIf { it>0L }?.let {
+            String.format(Locale.getDefault(),"%1\$tF %1\$tR",it)
+        } ?: "never"
+
+    private fun captureOutcomeLabel(value:String):String=when(value) {
+        "event_received" -> "event received"
+        "throttled" -> "event throttled"
+        "no_active_window" -> "no active window"
+        "wrong_active_package" -> "active app changed"
+        "no_readable_text" -> "no readable text"
+        "text_read" -> "text read, not saved yet"
+        "duplicate" -> "unchanged screen"
+        "database_error" -> "database write failed"
+        "saved" -> "saved"
+        else -> "waiting for app event"
+    }
+
+    private fun captureStatusLine(platform:String,packageName:String):String {
+        val health=DriverCaptureHealth.snapshot(this,packageName)
+        val detail=if(health.savedScreens>0) {
+            "${health.savedScreens} saved · last ${captureTimestampLabel(health.lastSavedAt)} · ${captureOutcomeLabel(health.lastOutcome)}"
+        } else if(health.accessibilityEvents>0) {
+            "${health.accessibilityEvents} UI events · last ${captureTimestampLabel(health.lastEventAt)} · ${captureOutcomeLabel(health.lastOutcome)}"
+        } else {
+            "no accessibility events received yet"
+        }
+        return "$platform · $detail"
+    }
+
     private fun buildCaptureSettingsCard():View {
         val captureStore=DriverAppCaptureStore(this)
-        val waiting=captureStore.recent(100).size
+        val waiting=runCatching { captureStore.recent(200).size }.getOrDefault(0)
+        captureStore.close()
         val liveEnabled=isDriverAppLiveListenerEnabled()
         val notificationsEnabled=notificationAccessEnabled()
         return card().apply {
-            addView(label("CAPTURE & SOURCE STATUS",10f,MINT,true))
+            addView(label("LIVE DRIVER-APP CAPTURE",10f,MINT,true))
             addView(label(
-                when {
-                    liveEnabled -> "Live screen reading is enabled"
-                    else -> "Live screen reading is not enabled"
-                },
+                if(liveEnabled) "Android's read-only screen listener is enabled"
+                else "Android's screen listener is not enabled",
                 15f,WHITE,true
             ).apply { setPadding(0,dp(6),0,dp(3)) })
             addView(label(
-                (if(notificationsEnabled) "Driver notifications connected" else "Driver notifications not connected")+
-                    "  ·  "+waiting+" item"+if(waiting==1) " waiting for review" else "s waiting for review",
-                11f,MUTED,false
-            ).apply { setPadding(0,dp(2),0,dp(10)) })
-            addView(action(if(liveEnabled) "Manage screen reading" else "Set up screen reading",true) {
+                "Uber and Bolt are read separately. Ordinary home/online screens are stored as unclassified evidence; no screenshot or ride action is taken.",
+                10f,MUTED,false
+            ).apply { setPadding(0,dp(3),0,dp(8)) })
+            fun appCaptureRow(platform:String,packageName:String):View {
+                val uiEnabled=ConnectedAppStore.isAccessibilityCaptureEnabled(this@MainActivity,packageName)
+                return LinearLayout(this@MainActivity).apply {
+                    orientation=LinearLayout.HORIZONTAL
+                    gravity=Gravity.CENTER_VERTICAL
+                    setPadding(0,dp(4),0,dp(4))
+                    addView(label(captureStatusLine(platform.uppercase(Locale.ROOT),packageName),9.5f,WHITE,true),
+                        LinearLayout.LayoutParams(0,-2,1f))
+                    addView(action(if(uiEnabled) "PAUSE UI" else "ENABLE UI",uiEnabled) {
+                        toggleDriverAppUi(platform)
+                    },LinearLayout.LayoutParams(dp(94),dp(36)).apply { marginStart=dp(7) })
+                }
+            }
+            addView(appCaptureRow("Uber","com.ubercab.driver"))
+            addView(appCaptureRow("Bolt","ee.mtakso.driver"))
+            addView(label("$waiting screen observations stored on this device · notifications ${if(notificationsEnabled)"connected" else "not connected"}",9f,MUTED,false)
+                .apply { setPadding(0,dp(1),0,dp(9)) })
+            addView(action(if(liveEnabled) "MANAGE ANDROID SCREEN READING" else "ENABLE ANDROID SCREEN READING",true) {
                 openLiveListenerSettings()
-            },LinearLayout.LayoutParams(-1,dp(48)))
-            addView(action(if(notificationsEnabled) "Notification access settings" else "Connect driver notifications",false) {
+            },LinearLayout.LayoutParams(-1,dp(46)))
+            addView(action(if(notificationsEnabled) "NOTIFICATION ACCESS SETTINGS" else "CONNECT NOTIFICATION ACCESS",false) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }.apply { setPadding(0,dp(8),0,dp(8)) })
+            }.apply { setPadding(0,dp(7),0,dp(7)) })
             val actions=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
-            actions.addView(action("Start one-time screen read",false) {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Choose driver app")
-                    .setItems(arrayOf("Uber Driver","Bolt Driver")) { _, index ->
-                        launchDriverScreenCapture(if(index==0) "Uber" else "Bolt")
-                    }
-                    .show()
-            },LinearLayout.LayoutParams(0,dp(44),1f))
-            actions.addView(action("Stop",false) { stopDriverScreenCapture() },
-                LinearLayout.LayoutParams(dp(78),dp(44)).apply { marginStart=dp(7) })
+            actions.addView(action("OPEN UBER DRIVER",false) {
+                launchDriverScreenCapture("Uber")
+            },LinearLayout.LayoutParams(0,dp(42),1f))
+            actions.addView(action("OPEN BOLT DRIVER",false) {
+                launchDriverScreenCapture("Bolt")
+            },LinearLayout.LayoutParams(0,dp(42),1f).apply { marginStart=dp(7) })
             addView(actions.apply { setPadding(0,dp(5),0,dp(4)) })
-            addView(action("Open review inbox",false) { showTab("WORK") }.apply {
-                setPadding(0,dp(8),0,dp(8))
+            addView(action("OPEN CAPTURE INBOX",false) { showTab("WORK") }.apply {
+                setPadding(0,dp(7),0,dp(2))
             })
         }
     }
@@ -3694,6 +3836,7 @@ class MainActivity : AppCompatActivity() {
                 val notificationsOn = ConnectedAppStore.isNotificationCaptureEnabled(this, packageName)
                 val hasUiAdapter = ConnectedAppStore.supportsLiveTextObservation(packageName)
                 val uiOn = hasUiAdapter && ConnectedAppStore.isAccessibilityCaptureEnabled(this, packageName)
+                val captureHealth = if(hasUiAdapter) DriverCaptureHealth.snapshot(this,packageName) else null
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -3716,16 +3859,20 @@ class MainActivity : AppCompatActivity() {
                         "Navigation Connect not connected · notification signals are optional"
                     else -> "Notification signals only · app-specific screen understanding not connected"
                 }
-                details.addView(label(subtitle, 8f, MUTED, false).apply {
+                val captureSummary = captureHealth?.let { health ->
+                    if(health.accessibilityEvents>0) " · ${health.savedScreens} saved · event ${captureTimestampLabel(health.lastEventAt)} · ${captureOutcomeLabel(health.lastOutcome)}"
+                    else " · no screen event received yet"
+                }.orEmpty()
+                details.addView(label(subtitle + captureSummary, 8f, MUTED, false).apply {
                     setPadding(0, dp(3), 0, 0)
-                    maxLines = 2
+                    maxLines = 3
                 })
                 details.addView(label(packageName, 7f, MUTED, false).apply { setPadding(0, dp(2), 0, 0) })
                 row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(action(if (notificationsOn) "PAUSE" else "ENABLE", notificationsOn) {
+                row.addView(action(if (notificationsOn) "PAUSE ALERTS" else "ENABLE ALERTS", notificationsOn) {
                     ConnectedAppStore.setNotificationCaptureEnabled(this, packageName, !notificationsOn)
                     showTab("SOURCES")
-                }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
+                }, LinearLayout.LayoutParams(dp(88), dp(36)).apply { marginStart = dp(5) })
                 list.addView(row)
                 if (!ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
                     list.addView(action("Clear saved data", false) {
@@ -3764,10 +3911,10 @@ class MainActivity : AppCompatActivity() {
                     } else "Android Accessibility permission required"
                     uiRow.addView(label(state, 8f, if (uiOn && isDriverAppLiveListenerEnabled()) MINT else AMBER, false),
                         LinearLayout.LayoutParams(0, -2, 1f))
-                    uiRow.addView(action(if (uiOn) "UI OFF" else "UI ON", uiOn) {
+                    uiRow.addView(action(if (uiOn) "PAUSE LIVE UI" else "ENABLE LIVE UI", uiOn) {
                         ConnectedAppStore.setAccessibilityCaptureEnabled(this, packageName, !uiOn)
                         showTab("SOURCES")
-                    }, LinearLayout.LayoutParams(dp(72), dp(34)))
+                    }, LinearLayout.LayoutParams(dp(100), dp(36)))
                     list.addView(uiRow)
                 } else if (ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
                     val groupPanel = LinearLayout(this).apply {
@@ -3937,16 +4084,22 @@ class MainActivity : AppCompatActivity() {
         layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(11)}
     }
     private fun metric(title:String,value:String)=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(9),dp(10),dp(7),dp(9));background=rounded(palette.secondary,12);addView(label(title,9f,MUTED,true));addView(label(value,12f,WHITE,true).apply{setPadding(0,dp(6),0,0)})}
-    private fun label(value:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply{text=value;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD}
+    private fun label(value:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply {
+        text=value
+        textSize=size.coerceAtLeast(10f)
+        includeFontPadding=false
+        setTextColor(color)
+        if(bold)typeface=Typeface.DEFAULT_BOLD
+    }
     private fun field(hintText:String,value:String)=EditText(this).apply{hint=hintText;setText(value);textSize=13f;setTextColor(WHITE);setHintTextColor(MUTED);setSingleLine(true);setPadding(dp(10),dp(9),dp(10),dp(9));background=rounded(palette.field,10);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)}}
     private fun action(title:String,primary:Boolean,onClick:()->Unit):TextView {
         val button=TextView(this).apply {
             text=title
             gravity=Gravity.CENTER
-            textSize=10f
+            textSize=11f
             typeface=Typeface.DEFAULT_BOLD
-            letterSpacing=.025f
-            minHeight=dp(42)
+            letterSpacing=.01f
+            minHeight=dp(44)
             setOnClickListener{safeUiAction(title){onClick()}}
         }
         themedActions[button]=primary
@@ -4037,6 +4190,9 @@ class MainActivity : AppCompatActivity() {
             appearanceHandler.removeCallbacks(appearanceTick)
             appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
             mapView.onResume()
+            if(selectedTab=="WORK" || selectedTab=="SOURCES" || selectedTab=="YOU") {
+                showTab(selectedTab)
+            }
             if(!sourceSignalReceiverRegistered) {
                 ContextCompat.registerReceiver(
                     this,

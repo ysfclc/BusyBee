@@ -108,7 +108,11 @@ object DriverScreenTextParser {
             "cel podróży", "zaakceptuj", "zakończ", "ukończ", "dzisiaj",
             "wypłata", "zł", "pln"
         ).any(lower::contains)
-        if (!relevant) return null
+        // Package-scoped accessibility reads are deliberately broader than event parsing:
+        // retain ordinary home/online/navigation screens as DRIVER SCREEN evidence so a
+        // working listener never appears dead just because a screen has no fare keywords.
+        // Legacy full-display OCR remains conservative because its app identity is unknown.
+        if (!relevant && sourceType != "ACCESSIBILITY_UI") return null
 
         val amount = moneyPattern.find(visibleText)?.let { match ->
             (match.groups[1]?.value ?: match.groups[2]?.value)

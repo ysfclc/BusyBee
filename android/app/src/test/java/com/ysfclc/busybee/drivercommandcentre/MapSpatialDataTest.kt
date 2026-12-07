@@ -22,6 +22,37 @@ class MapSpatialDataTest {
     }
 
     @Test
+    fun renderedMapFeatureResolverNamesPlacesAndProvidesUsefulDetails() {
+        val place = MapRenderedFeaturePolicy.describe(
+            mapOf(
+                "name:pl" to "Apteka Pod Orłem",
+                "name" to "Eagle Pharmacy",
+                "amenity" to "pharmacy",
+                "addr:street" to "Floriańska",
+                "addr:housenumber" to "4",
+                "addr:city" to "Kraków",
+                "opening_hours" to "Mo-Fr 08:00-20:00"
+            )
+        )
+        assertEquals("Apteka Pod Orłem", place?.title)
+        assertTrue(place?.detail?.contains("Pharmacy") == true)
+        assertTrue(place?.detail?.contains("Floriańska 4") == true)
+        assertTrue(place?.detail?.contains("OpenStreetMap") == true)
+
+        val building = MapRenderedFeaturePolicy.describe(
+            mapOf("building" to "apartments", "addr:street" to "Długa", "addr:housenumber" to "8")
+        )
+        assertEquals("Building · Długa 8", building?.title)
+        assertEquals("MAP FEATURE · BUILDING", building?.category)
+    }
+
+    @Test
+    fun renderedMapFeatureResolverIgnoresUnidentifiedBackground() {
+        assertEquals(null, MapRenderedFeaturePolicy.describe(mapOf("class" to "", "subclass" to "")))
+        assertEquals(null, MapRenderedFeaturePolicy.describe(emptyMap()))
+    }
+
+    @Test
     fun parsesNamedBuildingsAndAddressedBuildings() {
         val result = MapPlaceLookup.parse(
             """{"elements":[
@@ -163,9 +194,10 @@ class MapSpatialDataTest {
     }
 
     @Test
-    fun duskAndNightUseBundledBusyBeeNightStyle() {
-        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.DUSK).mapStyleUri)
-        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri)
+    fun dayUsesBrightAndLowLightUsesOpenFreeMapDarkStyle() {
+        assertEquals("https://tiles.openfreemap.org/styles/bright", BusyBeePalettes.forPhase(DaylightPhase.DAY).mapStyleUri)
+        assertEquals("https://tiles.openfreemap.org/styles/dark", BusyBeePalettes.forPhase(DaylightPhase.DUSK).mapStyleUri)
+        assertEquals("https://tiles.openfreemap.org/styles/dark", BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri)
     }
 
     @Test
