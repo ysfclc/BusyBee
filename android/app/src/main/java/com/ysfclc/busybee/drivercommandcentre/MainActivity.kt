@@ -2569,12 +2569,12 @@ class MainActivity : AppCompatActivity() {
         val radius=dp(13).toFloat()
         val area=RectF(pixel.x-radius,pixel.y-radius,pixel.x+radius,pixel.y+radius)
         val features=runCatching { active.queryRenderedFeatures(area,null) }.getOrDefault(emptyList())
-        val details=features.asSequence().mapNotNull { feature ->
+        val details=features.mapNotNull { feature ->
             val properties=MapRenderedFeaturePolicy.propertyKeys.associateWith { key ->
                 runCatching { feature.getStringProperty(key) }.getOrNull().orEmpty()
             }
             MapRenderedFeaturePolicy.describe(properties)
-        }.firstOrNull()
+        }.maxByOrNull { it.priority }
         if(details==null) return false
         showMapDestinationDetails(
             title=details.title,
