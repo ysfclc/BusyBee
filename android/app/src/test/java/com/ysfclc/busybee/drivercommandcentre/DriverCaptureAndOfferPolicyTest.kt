@@ -1,7 +1,7 @@
 package com.ysfclc.busybee.drivercommandcentre
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import org.robolectric.RuntimeEnvironment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,7 +24,7 @@ class DriverCaptureAndOfferPolicyTest {
 
     @Test
     fun captureHealthStoresCountersAndTimestampsWithoutScreenContent() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = RuntimeEnvironment.getApplication()
         val packageName = "com.ubercab.driver"
         context.getSharedPreferences("busybee_driver_capture_health", Context.MODE_PRIVATE)
             .edit().clear().commit()
