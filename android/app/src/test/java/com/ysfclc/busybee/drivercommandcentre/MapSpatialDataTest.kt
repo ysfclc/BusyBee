@@ -194,9 +194,10 @@ class MapSpatialDataTest {
     }
 
     @Test
-    fun duskAndNightUseBundledBusyBeeNightStyle() {
-        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.DUSK).mapStyleUri)
-        assertEquals("asset://busybee-night.json", BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri)
+    fun dayUsesBrightAndLowLightUsesOpenFreeMapDarkStyle() {
+        assertEquals("https://tiles.openfreemap.org/styles/bright", BusyBeePalettes.forPhase(DaylightPhase.DAY).mapStyleUri)
+        assertEquals("https://tiles.openfreemap.org/styles/dark", BusyBeePalettes.forPhase(DaylightPhase.DUSK).mapStyleUri)
+        assertEquals("https://tiles.openfreemap.org/styles/dark", BusyBeePalettes.forPhase(DaylightPhase.NIGHT).mapStyleUri)
     }
 
     @Test
