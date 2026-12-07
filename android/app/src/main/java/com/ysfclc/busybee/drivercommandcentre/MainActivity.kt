@@ -1019,7 +1019,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mapQuickLayerChip(layer:String,title:String):TextView {
-        val chip=label(title,10f,if(selectedLayers.contains(layer))WHITE else MUTED,true).apply {
+        val chip=label(title,11f,if(selectedLayers.contains(layer))WHITE else MUTED,true).apply {
             gravity=Gravity.CENTER
             minHeight=dp(44)
             setPadding(dp(14),0,dp(14),0)
@@ -1214,11 +1214,11 @@ class MainActivity : AppCompatActivity() {
         }.getOrDefault(emptyList())
         if(pending.isEmpty()) {
             val observedEvent=latestProviderEvent
-            if(observedEvent==null) {
+            val fresh=observedEvent?.let { ProviderJourneyStateReducer.isFresh(it,now) }==true
+            if(observedEvent==null || !fresh) {
                 pulse.visibility=View.GONE
                 return
             }
-            val fresh=ProviderJourneyStateReducer.isFresh(observedEvent,now)
             val providerLabel=when(observedEvent.provider) {
                 ProviderId.UBER -> "UBER"
                 ProviderId.BOLT -> "BOLT"
@@ -3831,7 +3831,7 @@ class MainActivity : AppCompatActivity() {
                 })
                 details.addView(label(packageName, 7f, MUTED, false).apply { setPadding(0, dp(2), 0, 0) })
                 row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(action(if (notificationsOn) "PAUSE" else "ENABLE", notificationsOn) {
+                row.addView(action(if (notificationsOn) "PAUSE ALERTS" else "ENABLE ALERTS", notificationsOn) {
                     ConnectedAppStore.setNotificationCaptureEnabled(this, packageName, !notificationsOn)
                     showTab("SOURCES")
                 }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
@@ -3873,7 +3873,7 @@ class MainActivity : AppCompatActivity() {
                     } else "Android Accessibility permission required"
                     uiRow.addView(label(state, 8f, if (uiOn && isDriverAppLiveListenerEnabled()) MINT else AMBER, false),
                         LinearLayout.LayoutParams(0, -2, 1f))
-                    uiRow.addView(action(if (uiOn) "UI OFF" else "UI ON", uiOn) {
+                    uiRow.addView(action(if (uiOn) "PAUSE LIVE UI" else "ENABLE LIVE UI", uiOn) {
                         ConnectedAppStore.setAccessibilityCaptureEnabled(this, packageName, !uiOn)
                         showTab("SOURCES")
                     }, LinearLayout.LayoutParams(dp(72), dp(34)))
@@ -4046,16 +4046,22 @@ class MainActivity : AppCompatActivity() {
         layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(11)}
     }
     private fun metric(title:String,value:String)=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(9),dp(10),dp(7),dp(9));background=rounded(palette.secondary,12);addView(label(title,9f,MUTED,true));addView(label(value,12f,WHITE,true).apply{setPadding(0,dp(6),0,0)})}
-    private fun label(value:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply{text=value;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD}
+    private fun label(value:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply {
+        text=value
+        textSize=size.coerceAtLeast(10f)
+        includeFontPadding=false
+        setTextColor(color)
+        if(bold)typeface=Typeface.DEFAULT_BOLD
+    }
     private fun field(hintText:String,value:String)=EditText(this).apply{hint=hintText;setText(value);textSize=13f;setTextColor(WHITE);setHintTextColor(MUTED);setSingleLine(true);setPadding(dp(10),dp(9),dp(10),dp(9));background=rounded(palette.field,10);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)}}
     private fun action(title:String,primary:Boolean,onClick:()->Unit):TextView {
         val button=TextView(this).apply {
             text=title
             gravity=Gravity.CENTER
-            textSize=10f
+            textSize=11f
             typeface=Typeface.DEFAULT_BOLD
-            letterSpacing=.025f
-            minHeight=dp(42)
+            letterSpacing=.01f
+            minHeight=dp(44)
             setOnClickListener{safeUiAction(title){onClick()}}
         }
         themedActions[button]=primary
