@@ -66,6 +66,89 @@ internal object RoadNamePolicy {
         }
 }
 
+internal data class MapRenderedFeatureDetails(
+    val title:String,
+    val detail:String,
+    val category:String
+)
+
+/**
+ * Translates vector-tile feature tags into a useful map selection. It intentionally
+ * returns null for background/geometry with no identifiable OSM meaning.
+ */
+internal object MapRenderedFeaturePolicy {
+    val propertyKeys=listOf(
+        "name:pl","name","name:en","name_en","name:latin","brand","operator","ref",
+        "amenity","shop","tourism","leisure","highway","building","building:part",
+        "landuse","natural","waterway","railway","aeroway","place","class","subclass",
+        "addr:street","addr:housenumber","addr:city","addr:postcode","opening_hours"
+    )
+
+    fun describe(properties:Map<String,String>):MapRenderedFeatureDetails? {
+        fun value(key:String)=properties[key]?.trim()?.takeIf { it.isNotBlank() }
+        val amenity=value("amenity")
+        val shop=value("shop")
+        val tourism=value("tourism")
+        val leisure=value("leisure")
+        val highway=value("highway")
+        val building=value("building") ?: value("building:part")
+        val landuse=value("landuse")
+        val natural=value("natural")
+        val waterway=value("waterway")
+        val railway=value("railway")
+        val aeroway=value("aeroway")
+        val place=value("place")
+        val featureClass=value("class")
+        val subClass=value("subclass")
+        val category=when {
+            amenity!=null -> humanize(amenity)
+            shop!=null -> humanize(shop)+" shop"
+            tourism!=null -> humanize(tourism)
+            leisure!=null -> humanize(leisure)
+            highway!=null -> if(highway in setOf("motorway","trunk","primary","secondary","tertiary","residential","service","pedestrian")) "Road" else humanize(highway)
+            railway!=null -> humanize(railway)
+            aeroway!=null -> humanize(aeroway)
+            waterway!=null -> humanize(waterway)
+            building!=null -> "Building"
+            natural!=null -> humanize(natural)
+            landuse!=null -> humanize(landuse)
+            place!=null -> humanize(place)
+            featureClass!=null -> humanize(subClass ?: featureClass)
+            else -> null
+        } ?: return null
+
+        val name=listOf("name:pl","name","name:en","name_en","name:latin","brand","ref")
+            .firstNotNullOfOrNull(::value)
+        val street=value("addr:street")
+        val house=value("addr:housenumber")
+        val address=listOfNotNull(
+            listOfNotNull(street,house).joinToString(" ").ifBlank { null },
+            value("addr:postcode"),
+            value("addr:city")
+        ).joinToString(", ")
+        val title=name ?: when {
+            address.isNotBlank() -> "$category · $address"
+            else -> category
+        }
+        val details=buildList {
+            add(category)
+            if(address.isNotBlank() && address!=title) add(address)
+            value("operator")?.takeIf { it!=name }?.let { add("Operator: $it") }
+            value("opening_hours")?.let { add("Hours: $it") }
+            add("OpenStreetMap feature")
+        }.distinct()
+        return MapRenderedFeatureDetails(title,details.joinToString(" · "),"MAP FEATURE · ${category.uppercase(Locale.ROOT)}")
+    }
+
+    private fun humanize(value:String):String =
+        value.replace('_',' ').replace('-', ' ')
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word ->
+                word.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }
+            }
+}
+
 
 internal data class MapPlaceFeature(
     val id: String,
