@@ -231,7 +231,7 @@ class MainActivity : AppCompatActivity() {
             if(intent?.action==ConnectedAppStore.ACTION_NOTIFICATION_CAPTURED) {
                 refreshMapNavigationAlert(force=true)
                 refreshMapOfferPulse()
-                if(selectedTab=="WORK" || selectedTab=="SOURCES") showTab(selectedTab)
+                if(selectedTab=="WORK" || selectedTab=="SOURCES" || selectedTab=="YOU") showTab(selectedTab)
             }
         }
     }
@@ -3834,7 +3834,7 @@ class MainActivity : AppCompatActivity() {
                 row.addView(action(if (notificationsOn) "PAUSE ALERTS" else "ENABLE ALERTS", notificationsOn) {
                     ConnectedAppStore.setNotificationCaptureEnabled(this, packageName, !notificationsOn)
                     showTab("SOURCES")
-                }, LinearLayout.LayoutParams(dp(72), dp(36)).apply { marginStart = dp(5) })
+                }, LinearLayout.LayoutParams(dp(88), dp(36)).apply { marginStart = dp(5) })
                 list.addView(row)
                 if (!ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
                     list.addView(action("Clear saved data", false) {
@@ -3876,7 +3876,7 @@ class MainActivity : AppCompatActivity() {
                     uiRow.addView(action(if (uiOn) "PAUSE LIVE UI" else "ENABLE LIVE UI", uiOn) {
                         ConnectedAppStore.setAccessibilityCaptureEnabled(this, packageName, !uiOn)
                         showTab("SOURCES")
-                    }, LinearLayout.LayoutParams(dp(72), dp(34)))
+                    }, LinearLayout.LayoutParams(dp(100), dp(36)))
                     list.addView(uiRow)
                 } else if (ConnectedAppStore.supportsGroupScopedNotifications(packageName)) {
                     val groupPanel = LinearLayout(this).apply {
