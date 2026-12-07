@@ -83,6 +83,49 @@ class DriverAppCaptureStoreTest {
     }
 
     @Test
+    fun downgradeFromNewerSchemaKeepsRowsAndUnknownColumns() {
+        store.close()
+        context.deleteDatabase("busybee_native_app_capture.db")
+        val newer = context.openOrCreateDatabase("busybee_native_app_capture.db", 0, null)
+        newer.execSQL(
+            """CREATE TABLE observations(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT,
+                platform TEXT NOT NULL,
+                screen_type TEXT NOT NULL,
+                captured_at INTEGER NOT NULL,
+                visible_text TEXT NOT NULL,
+                future_payload TEXT
+            )"""
+        )
+        newer.execSQL(
+            """INSERT INTO observations(
+                fingerprint,platform,screen_type,captured_at,visible_text,future_payload
+            ) VALUES('future-fingerprint','Uber','EARNINGS',1800000000000,'Weekly earnings','keep-me')"""
+        )
+        newer.version = 9
+        newer.close()
+
+        store = DriverAppCaptureStore(context)
+        val observation = store.recent().single()
+
+        assertEquals("Uber", observation.platform)
+        assertEquals("EARNINGS", observation.screenType)
+        assertEquals("Weekly earnings", observation.visibleText)
+        assertEquals("MEDIA_PROJECTION_OCR", observation.sourceType)
+        assertEquals("UNSCOPED_LEGACY_FULL_DISPLAY", observation.captureScope)
+        val retainedFutureValue = store.readableDatabase.rawQuery(
+            "SELECT future_payload FROM observations WHERE id=?",
+            arrayOf(observation.id.toString())
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getString(0)
+        }
+        assertEquals("keep-me", retainedFutureValue)
+        assertEquals(4, store.readableDatabase.version)
+    }
+
+    @Test
     fun manualOcrObservationKeepsItsSourceAndLowerHeuristicConfidence() {
         val parsed = DriverScreenTextParser.parse(
             platform = "Bolt",
