@@ -321,7 +321,7 @@ internal object VehicleMarkerMath {
 /** Vehicle-aware top-down marker. The base artwork points north; rotation is camera-compensated. */
 internal object MapMarkerArtwork {
     /**
-     * Top-down taxi silhouette. It stays recognisable without a generic pin badge;
+     * Top-down vehicle silhouette. It stays recognisable without a generic pin badge;
      * callers rotate the north-facing artwork using smoothed GPS course and camera bearing.
      */
     fun vehicle(context: Context, category: String = "Compact / sedan", rotationDegrees: Float = 0f): Bitmap {
