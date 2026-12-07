@@ -72,7 +72,6 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import java.net.HttpURLConnection
@@ -302,7 +301,7 @@ class MainActivity : AppCompatActivity() {
         restoreMapLayerPreferences()
         MapLibre.getInstance(this)
         applySystemBars()
-        mapView=MapView(this,MapLibreMapOptions.createFromAttributes(this).featureInfoEnabled(true));mapView.onCreate(savedInstanceState);mapViewCreated=true
+        mapView=MapView(this);mapView.onCreate(savedInstanceState);mapViewCreated=true
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(BG)}
         appHeader=buildHeader()
         rootContainer=root
