@@ -104,6 +104,13 @@ fun WorkScreen(
     var confirmDelete by remember { mutableStateOf<Long?>(null) }
 
     val pendingOffers = offers.filter { it.status.equals("pending", ignoreCase = true) }
+    val nowEpochMs = System.currentTimeMillis()
+    val livePendingOffers = pendingOffers.filter {
+        DriverOfferFreshnessPolicy.isFresh(it.capturedAt, nowEpochMs)
+    }
+    val earlierPendingOffers = pendingOffers.filterNot {
+        DriverOfferFreshnessPolicy.isFresh(it.capturedAt, nowEpochMs)
+    }
     val trips = history.filter { it.type.lowercase(Locale.ROOT) in TRIP_TYPES }
     val normalizedQuery = query.trim().lowercase(Locale.ROOT)
 
@@ -164,7 +171,7 @@ fun WorkScreen(
                     .padding(BusyBeeSpace.x1),
                 horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x1)
             ) {
-                WorkTab("Inbox", pendingOffers.size + observations.size + providerActivity.size, section == WorkSection.INBOX, Modifier.weight(1f)) { section = WorkSection.INBOX }
+                WorkTab("Inbox", livePendingOffers.size + observations.size + providerActivity.size, section == WorkSection.INBOX, Modifier.weight(1f)) { section = WorkSection.INBOX }
                 WorkTab("Trips", trips.size, section == WorkSection.TRIPS, Modifier.weight(1f)) { section = WorkSection.TRIPS }
                 WorkTab("Activity", history.size + offers.size + observations.size + notices.size, section == WorkSection.ACTIVITY, Modifier.weight(1f)) { section = WorkSection.ACTIVITY }
             }
@@ -176,7 +183,10 @@ fun WorkScreen(
 
         when (section) {
             WorkSection.INBOX -> {
-                val filteredOffers = pendingOffers.filter {
+                val filteredOffers = livePendingOffers.filter {
+                    normalizedQuery.isBlank() || listOf(it.platform, it.pickup, it.destination, it.source).any { value -> value.lowercase(Locale.ROOT).contains(normalizedQuery) }
+                }
+                val filteredEarlierOffers = earlierPendingOffers.filter {
                     normalizedQuery.isBlank() || listOf(it.platform, it.pickup, it.destination, it.source).any { value -> value.lowercase(Locale.ROOT).contains(normalizedQuery) }
                 }
                 val filteredObservations = observations.filter {
@@ -200,12 +210,12 @@ fun WorkScreen(
                 }
                 WorkListFrame {
                     item { SearchBox(query, { query = it }, "Search offers, provider status and captured evidence") }
-                    if (normalizedQuery.isBlank() && pendingOffers.isNotEmpty()) {
+                    if (normalizedQuery.isBlank() && livePendingOffers.isNotEmpty()) {
                         item {
                             OfferComparisonPanel(
                                 rankedOffers = rankedOffers,
                                 unrankedCurrencyCount = unrankedCurrencyCount,
-                                pendingCount = pendingOffers.size
+                                pendingCount = livePendingOffers.size
                             )
                         }
                     }
@@ -222,8 +232,14 @@ fun WorkScreen(
                         }
                     }
                     if (filteredOffers.isNotEmpty()) {
-                        sectionHeading("New offers", filteredOffers.size)
+                        sectionHeading("Live offers", filteredOffers.size)
                         items(filteredOffers, key = { "inbox-offer-${it.id}" }) { offer ->
+                            OfferCard(offer, onOpenOffer) { confirmSkip = offer.id }
+                        }
+                    }
+                    if (filteredEarlierOffers.isNotEmpty()) {
+                        sectionHeading("Earlier offers · stored, not live", filteredEarlierOffers.size)
+                        items(filteredEarlierOffers, key = { "inbox-earlier-offer-${it.id}" }) { offer ->
                             OfferCard(offer, onOpenOffer) { confirmSkip = offer.id }
                         }
                     }
@@ -231,7 +247,7 @@ fun WorkScreen(
                         sectionHeading("Notifications · evidence only", filteredNotices.size)
                         items(filteredNotices, key = { "inbox-notice-${it.id}" }) { notice -> NoticeCard(notice) }
                     }
-                    if (filteredObservations.isEmpty() && filteredOffers.isEmpty() && filteredNotices.isEmpty() && filteredProviderActivity.isEmpty()) {
+                    if (filteredObservations.isEmpty() && filteredOffers.isEmpty() && filteredEarlierOffers.isEmpty() && filteredNotices.isEmpty() && filteredProviderActivity.isEmpty()) {
                         item {
                             EmptyState(
                                 if (normalizedQuery.isBlank()) "Inbox clear" else "No matching items",
@@ -614,11 +630,10 @@ private fun OfferComparisonPanel(rankedOffers: List<RankedOffer>, unrankedCurren
 @Composable
 private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -> Unit) {
     val colors = LocalBusyBeeColors.current
-    val age = (System.currentTimeMillis() - value.capturedAt).coerceAtLeast(0L)
-    val olderCapture = age >= 15L * 60L * 1000L
+    val isLiveCapture = DriverOfferFreshnessPolicy.isFresh(value.capturedAt, System.currentTimeMillis())
     WorkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(if (olderCapture) "Older capture" else "New offer", colors.surfaceSunken, if (olderCapture) colors.warning else colors.success)
+            StatusPill(if (isLiveCapture) "Live capture" else "Stored · not live", colors.surfaceSunken, if (isLiveCapture) colors.success else colors.warning)
             Spacer(Modifier.weight(1f))
             Text(value.platform, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         }
@@ -639,7 +654,7 @@ private fun OfferCard(value: DriverOffer, onOpen: (String) -> Unit, onSkip: () -
         }
         Spacer(Modifier.height(BusyBeeSpace.x2))
         Text("${value.currency?.let { "Currency $it" } ?: "Currency not recorded"} · ${String.format(Locale.ROOT, "%.0f min", value.durationMin)} estimated trip", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-        Text("Captured ${timeLabel(value.capturedAt)} · age is not an expiry signal", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        Text("Captured ${timeLabel(value.capturedAt)} · ${if (isLiveCapture) "within the live window" else "kept for history"}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         EvidenceDisclosure(value.source, value.raw)
         Spacer(Modifier.height(BusyBeeSpace.x3))
         Row(horizontalArrangement = Arrangement.spacedBy(BusyBeeSpace.x2)) {
