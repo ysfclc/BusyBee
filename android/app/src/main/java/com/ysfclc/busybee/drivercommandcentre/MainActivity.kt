@@ -1690,6 +1690,26 @@ class MainActivity : AppCompatActivity() {
         showTab("SOURCES")
     }
 
+    private fun toggleDriverAppUi(platform:String) {
+        val packageName=when(platform.lowercase(Locale.ROOT)) {
+            "uber" -> "com.ubercab.driver"
+            "bolt" -> "ee.mtakso.driver"
+            else -> null
+        } ?: return
+        if(!isDriverAppLiveListenerEnabled()) {
+            openLiveListenerSettings()
+            return
+        }
+        val enabled=ConnectedAppStore.isAccessibilityCaptureEnabled(this,packageName)
+        ConnectedAppStore.setAccessibilityCaptureEnabled(this,packageName,!enabled)
+        Toast.makeText(
+            this,
+            if(enabled) "$platform live screen reading paused." else "$platform live screen reading enabled.",
+            Toast.LENGTH_SHORT
+        ).show()
+        showTab("YOU")
+    }
+
     private fun launchDriverScreenCapture(platform:String) {
         val packageName=when(platform.lowercase(Locale.ROOT)) {
             "uber" -> "com.ubercab.driver"
@@ -3475,10 +3495,21 @@ class MainActivity : AppCompatActivity() {
                 "Uber and Bolt are read separately. Ordinary home/online screens are stored as unclassified evidence; no screenshot or ride action is taken.",
                 10f,MUTED,false
             ).apply { setPadding(0,dp(3),0,dp(8)) })
-            addView(label(captureStatusLine("UBER","com.ubercab.driver"),10f,WHITE,true))
-            addView(label(captureStatusLine("BOLT","ee.mtakso.driver"),10f,WHITE,true).apply {
-                setPadding(0,dp(3),0,dp(5))
-            })
+            fun appCaptureRow(platform:String,packageName:String):View {
+                val uiEnabled=ConnectedAppStore.isAccessibilityCaptureEnabled(this@MainActivity,packageName)
+                return LinearLayout(this@MainActivity).apply {
+                    orientation=LinearLayout.HORIZONTAL
+                    gravity=Gravity.CENTER_VERTICAL
+                    setPadding(0,dp(4),0,dp(4))
+                    addView(label(captureStatusLine(platform.uppercase(Locale.ROOT),packageName),9.5f,WHITE,true),
+                        LinearLayout.LayoutParams(0,-2,1f))
+                    addView(action(if(uiEnabled) "PAUSE UI" else "ENABLE UI",uiEnabled) {
+                        toggleDriverAppUi(platform)
+                    },LinearLayout.LayoutParams(dp(94),dp(36)).apply { marginStart=dp(7) })
+                }
+            }
+            addView(appCaptureRow("Uber","com.ubercab.driver"))
+            addView(appCaptureRow("Bolt","ee.mtakso.driver"))
             addView(label("$waiting screen observations stored on this device · notifications ${if(notificationsEnabled)"connected" else "not connected"}",9f,MUTED,false)
                 .apply { setPadding(0,dp(1),0,dp(9)) })
             addView(action(if(liveEnabled) "MANAGE ANDROID SCREEN READING" else "ENABLE ANDROID SCREEN READING",true) {
