@@ -222,10 +222,123 @@ class DriverMirrorStore(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) db.execSQL("ALTER TABLE records ADD COLUMN duration_minutes REAL")
-        if (oldVersion < 3) db.execSQL("ALTER TABLE records ADD COLUMN parse_confidence REAL")
-        if (oldVersion < 4) createProviderEventsTable(db)
-        // Never destroy user evidence on upgrade.
+        // Reconcile additively so partially applied or branch-specific schemas remain readable.
+        ensureMinimumSchema(db)
+    }
+
+    /**
+     * A newer build may have opened this database before an older app is installed.
+     * Preserve imports, raw evidence, canonical records and any future columns/tables.
+     * Only add the minimum columns and indexes this reader needs; never drop evidence.
+     */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        ensureMinimumSchema(db)
+    }
+
+    private fun hasTable(db: SQLiteDatabase, table: String): Boolean =
+        db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            arrayOf(table)
+        ).use { it.moveToFirst() }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        if (!hasTable(db, table)) false else db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            var found = false
+            while (cursor.moveToNext()) if (cursor.getString(1) == column) found = true
+            found
+        }
+
+    private fun addMissingColumns(db: SQLiteDatabase, table: String, declarations: List<String>) {
+        declarations.forEach { declaration ->
+            val column = declaration.substringBefore(' ')
+            if (!hasColumn(db, table, column)) {
+                db.execSQL("ALTER TABLE $table ADD COLUMN $declaration")
+            }
+        }
+    }
+
+    private fun ensureMinimumSchema(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS imports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_name TEXT NOT NULL,
+                imported_at INTEGER NOT NULL,
+                row_count INTEGER NOT NULL,
+                inserted_count INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS raw_evidence (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                import_id INTEGER NOT NULL,
+                row_number INTEGER NOT NULL,
+                fingerprint TEXT NOT NULL,
+                raw TEXT NOT NULL,
+                source_name TEXT NOT NULL,
+                FOREIGN KEY(import_id) REFERENCES imports(id)
+            )
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL UNIQUE,
+                import_id INTEGER NOT NULL,
+                platform TEXT NOT NULL,
+                record_type TEXT NOT NULL,
+                external_id TEXT,
+                occurred_at TEXT,
+                pickup TEXT,
+                dropoff TEXT,
+                distance_km REAL,
+                duration_minutes REAL,
+                parse_confidence REAL,
+                gross REAL,
+                fees REAL,
+                bonus REAL,
+                currency TEXT NOT NULL,
+                status TEXT,
+                raw TEXT NOT NULL,
+                source_name TEXT NOT NULL,
+                FOREIGN KEY(import_id) REFERENCES imports(id)
+            )
+        """.trimIndent())
+
+        addMissingColumns(db, "imports", listOf(
+            "source_name TEXT NOT NULL DEFAULT ''",
+            "imported_at INTEGER NOT NULL DEFAULT 0",
+            "row_count INTEGER NOT NULL DEFAULT 0",
+            "inserted_count INTEGER NOT NULL DEFAULT 0"
+        ))
+        addMissingColumns(db, "raw_evidence", listOf(
+            "import_id INTEGER NOT NULL DEFAULT 0",
+            "row_number INTEGER NOT NULL DEFAULT 0",
+            "fingerprint TEXT NOT NULL DEFAULT ''",
+            "raw TEXT NOT NULL DEFAULT ''",
+            "source_name TEXT NOT NULL DEFAULT ''"
+        ))
+        addMissingColumns(db, "records", listOf(
+            "fingerprint TEXT NOT NULL DEFAULT ''",
+            "import_id INTEGER NOT NULL DEFAULT 0",
+            "platform TEXT NOT NULL DEFAULT 'Unknown'",
+            "record_type TEXT NOT NULL DEFAULT 'observation'",
+            "external_id TEXT",
+            "occurred_at TEXT",
+            "pickup TEXT",
+            "dropoff TEXT",
+            "distance_km REAL",
+            "duration_minutes REAL",
+            "parse_confidence REAL",
+            "gross REAL",
+            "fees REAL",
+            "bonus REAL",
+            "currency TEXT NOT NULL DEFAULT ''",
+            "status TEXT",
+            "raw TEXT NOT NULL DEFAULT ''",
+            "source_name TEXT NOT NULL DEFAULT ''"
+        ))
+        db.execSQL("CREATE INDEX IF NOT EXISTS records_time_idx ON records(occurred_at DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS records_platform_idx ON records(platform)")
+        createProviderEventsTable(db)
     }
 
     private fun createProviderEventsTable(db: SQLiteDatabase) {
