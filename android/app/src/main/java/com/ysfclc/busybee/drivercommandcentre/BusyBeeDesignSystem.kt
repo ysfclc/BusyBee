@@ -36,37 +36,37 @@ data class BusyBeeColorTokens(
 )
 
 private val LightBusyBeeColors = BusyBeeColorTokens(
-    surface = Color(0xFFF5F7F5),
+    surface = Color(0xFFF3F5F1),
     surfaceRaised = Color(0xFFFFFFFF),
-    surfaceSunken = Color(0xFFE9EFEB),
-    border = Color(0xFFD9E2DC),
-    textPrimary = Color(0xFF17231D),
-    textSecondary = Color(0xFF52645A),
-    textDisabled = Color(0xFF65736A),
-    accent = Color(0xFF176B4A),
+    surfaceSunken = Color(0xFFE7EEE8),
+    border = Color(0xFFD8E1D9),
+    textPrimary = Color(0xFF1D2D27),
+    textSecondary = Color(0xFF64736B),
+    textDisabled = Color(0xFF77847D),
+    accent = Color(0xFF0B7657),
     accentContrast = Color(0xFFFFFFFF),
-    success = Color(0xFF18794E),
-    warning = Color(0xFF98600A),
-    danger = Color(0xFFB42332),
-    info = Color(0xFF245DA8),
-    scrim = Color(0x66101714)
+    success = Color(0xFF217B55),
+    warning = Color(0xFFB36A24),
+    danger = Color(0xFFB83F43),
+    info = Color(0xFF3B6C9C),
+    scrim = Color(0x66101814)
 )
 
 private val DarkBusyBeeColors = BusyBeeColorTokens(
-    surface = Color(0xFF101714),
-    surfaceRaised = Color(0xFF19231E),
-    surfaceSunken = Color(0xFF0C1210),
-    border = Color(0xFF2B3A32),
-    textPrimary = Color(0xFFF1F6F2),
-    textSecondary = Color(0xFFB2C0B7),
-    textDisabled = Color(0xFF829188),
-    accent = Color(0xFF7BD5A6),
-    accentContrast = Color(0xFF0C2117),
-    success = Color(0xFF75D6A0),
-    warning = Color(0xFFF3C46B),
-    danger = Color(0xFFFF8790),
-    info = Color(0xFF8BB9FF),
-    scrim = Color(0x99000000)
+    surface = Color(0xFF101A20),
+    surfaceRaised = Color(0xFF1D2D35),
+    surfaceSunken = Color(0xFF0C151A),
+    border = Color(0xFF2E424A),
+    textPrimary = Color(0xFFF1F5F3),
+    textSecondary = Color(0xFFA5B4B7),
+    textDisabled = Color(0xFF829398),
+    accent = Color(0xFF79D4B0),
+    accentContrast = Color(0xFF0D1917),
+    success = Color(0xFF79D4A5),
+    warning = Color(0xFFFFC77A),
+    danger = Color(0xFFFF9290),
+    info = Color(0xFF91BCE8),
+    scrim = Color(0xAA071016)
 )
 
 val LocalBusyBeeColors = staticCompositionLocalOf { LightBusyBeeColors }
