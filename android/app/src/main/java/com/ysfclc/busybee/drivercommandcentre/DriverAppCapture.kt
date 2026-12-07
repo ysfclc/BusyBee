@@ -233,6 +233,78 @@ class DriverAppCaptureStore(context: Context) :
             db.execSQL("ALTER TABLE observations ADD COLUMN capture_scope TEXT NOT NULL DEFAULT 'PACKAGE_SCOPED'")
             db.execSQL("UPDATE observations SET capture_scope='UNSCOPED_LEGACY_FULL_DISPLAY' WHERE source_type='MEDIA_PROJECTION_OCR'")
         }
+        ensureMinimumSchema(db)
+    }
+
+    /**
+     * Older releases must still be able to read a database opened by a newer build.
+     * Keep all rows and unknown future columns/tables; add only fields required by this
+     * reader. This intentionally mirrors DriverCommandStore's non-destructive downgrade.
+     */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        ensureMinimumSchema(db)
+    }
+
+    private fun hasTable(db: SQLiteDatabase, table: String): Boolean =
+        db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            arrayOf(table)
+        ).use { it.moveToFirst() }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        if (!hasTable(db, table)) false else db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            var found = false
+            while (cursor.moveToNext()) if (cursor.getString(1) == column) found = true
+            found
+        }
+
+    private fun ensureMinimumSchema(db: SQLiteDatabase) {
+        val hadCaptureScope = hasColumn(db, "observations", "capture_scope")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS observations(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL UNIQUE,
+                platform TEXT NOT NULL,
+                screen_type TEXT NOT NULL,
+                captured_at INTEGER NOT NULL,
+                visible_text TEXT NOT NULL,
+                detected_amount REAL,
+                distance_km REAL,
+                duration_minutes REAL,
+                source_type TEXT NOT NULL DEFAULT 'MEDIA_PROJECTION_OCR',
+                pickup TEXT,
+                dropoff TEXT,
+                parse_confidence REAL NOT NULL DEFAULT 0.0,
+                capture_scope TEXT NOT NULL DEFAULT 'PACKAGE_SCOPED'
+            )""".trimIndent()
+        )
+        val requiredColumns = listOf(
+            "fingerprint TEXT",
+            "platform TEXT NOT NULL DEFAULT ''",
+            "screen_type TEXT NOT NULL DEFAULT 'DRIVER SCREEN'",
+            "captured_at INTEGER NOT NULL DEFAULT 0",
+            "visible_text TEXT NOT NULL DEFAULT ''",
+            "detected_amount REAL",
+            "distance_km REAL",
+            "duration_minutes REAL",
+            "source_type TEXT NOT NULL DEFAULT 'MEDIA_PROJECTION_OCR'",
+            "pickup TEXT",
+            "dropoff TEXT",
+            "parse_confidence REAL NOT NULL DEFAULT 0.0",
+            "capture_scope TEXT NOT NULL DEFAULT 'PACKAGE_SCOPED'"
+        )
+        requiredColumns.forEach { declaration ->
+            val column = declaration.substringBefore(' ')
+            if (!hasColumn(db, "observations", column)) {
+                db.execSQL("ALTER TABLE observations ADD COLUMN $declaration")
+            }
+        }
+        if (!hadCaptureScope) {
+            db.execSQL(
+                "UPDATE observations SET capture_scope='UNSCOPED_LEGACY_FULL_DISPLAY' WHERE source_type='MEDIA_PROJECTION_OCR'"
+            )
+        }
+        db.execSQL("CREATE INDEX IF NOT EXISTS observations_time_idx ON observations(captured_at DESC)")
     }
 
     @Synchronized

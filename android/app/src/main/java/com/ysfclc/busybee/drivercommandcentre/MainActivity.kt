@@ -1033,8 +1033,13 @@ class MainActivity : AppCompatActivity() {
         mapWorkspaceDock?.visibility=if(showDock)View.VISIBLE else View.GONE
         mapWorkspaceDockDivider?.visibility=if(showDock)View.VISIBLE else View.GONE
         mapBottomChrome?.let { sheet ->
-            sheet.layoutParams=sheet.layoutParams.apply { height=dp(sheetHeight) }
-            sheet.requestLayout()
+            // buildMapScreen configures the sheet before it is attached to the frame.
+            // A detached View has no LayoutParams yet, so defer the size update safely.
+            sheet.layoutParams?.let { params ->
+                params.height=dp(sheetHeight)
+                sheet.layoutParams=params
+                sheet.requestLayout()
+            }
         }
         mapReportAction?.let { report ->
             (report.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
@@ -1647,13 +1652,14 @@ class MainActivity : AppCompatActivity() {
         bottom.addView(workspaceDock,LinearLayout.LayoutParams(-1,dp(40)))
         mapExternalNavigationAction=routeActions?.getChildAt(3)
         mapBottomChrome=bottom
-        setMapWorkspaceExpanded(false)
         bottom.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
             map?.let(::configureMapLibreOrnaments)
         }
         frame.addView(bottom,FrameLayout.LayoutParams(-1,dp(NavigationCockpitLayoutPolicy.bottomSheetHeightDp(navigating,false)),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(10),0,dp(10),dp(9))
         })
+        // Apply workspace visibility and dimensions only after the sheet has a parent.
+        setMapWorkspaceExpanded(false)
         updateMapChromePalette()
         updateMapSourceStatus()
         return frame
