@@ -69,7 +69,8 @@ internal object RoadNamePolicy {
 internal data class MapRenderedFeatureDetails(
     val title:String,
     val detail:String,
-    val category:String
+    val category:String,
+    val priority:Int
 )
 
 /**
@@ -137,7 +138,15 @@ internal object MapRenderedFeaturePolicy {
             value("opening_hours")?.let { add("Hours: $it") }
             add("OpenStreetMap feature")
         }.distinct()
-        return MapRenderedFeatureDetails(title,details.joinToString(" · "),"MAP FEATURE · ${category.uppercase(Locale.ROOT)}")
+        val priority=when {
+            name!=null && (amenity!=null || shop!=null || tourism!=null || leisure!=null) -> 100
+            name!=null -> 90
+            amenity!=null || shop!=null || tourism!=null || leisure!=null -> 80
+            building!=null -> 60
+            highway!=null || railway!=null || aeroway!=null -> 40
+            else -> 20
+        }
+        return MapRenderedFeatureDetails(title,details.joinToString(" · "),"MAP FEATURE · ${category.uppercase(Locale.ROOT)}",priority)
     }
 
     private fun humanize(value:String):String =
