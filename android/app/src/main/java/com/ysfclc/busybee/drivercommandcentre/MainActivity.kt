@@ -71,6 +71,7 @@ import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.geojson.Feature
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -2568,9 +2569,11 @@ class MainActivity : AppCompatActivity() {
         val pixel=active.projection.toScreenLocation(coordinate)
         val radius=dp(13).toFloat()
         val area=RectF(pixel.x-radius,pixel.y-radius,pixel.x+radius,pixel.y+radius)
-        val features=runCatching { active.queryRenderedFeatures(area,null) }.getOrDefault(emptyList())
-        val resolvedDetails:List<MapRenderedFeatureDetails> = features.mapNotNull { feature ->
-            val properties=MapRenderedFeaturePolicy.propertyKeys.associateWith { key ->
+        val features:List<Feature> = runCatching {
+            active.queryRenderedFeatures(area, null as Array<String>?)
+        }.getOrDefault(emptyList())
+        val resolvedDetails:List<MapRenderedFeatureDetails> = features.mapNotNull { feature:Feature ->
+            val properties=MapRenderedFeaturePolicy.propertyKeys.associateWith { key:String ->
                 runCatching { feature.getStringProperty(key) }.getOrNull().orEmpty()
             }
             MapRenderedFeaturePolicy.describe(properties)
