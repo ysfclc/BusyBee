@@ -3471,9 +3471,11 @@ class MainActivity : AppCompatActivity() {
     private fun captureStatusLine(platform:String,packageName:String):String {
         val health=DriverCaptureHealth.snapshot(this,packageName)
         val detail=if(health.savedScreens>0) {
-            "${health.savedScreens} screens saved · last ${captureTimestampLabel(health.lastSavedAt)}"
+            "${health.savedScreens} saved · last ${captureTimestampLabel(health.lastSavedAt)} · ${captureOutcomeLabel(health.lastOutcome)}"
+        } else if(health.accessibilityEvents>0) {
+            "${health.accessibilityEvents} UI events · last ${captureTimestampLabel(health.lastEventAt)} · ${captureOutcomeLabel(health.lastOutcome)}"
         } else {
-            "${health.accessibilityEvents} UI events · ${captureOutcomeLabel(health.lastOutcome)}"
+            "no accessibility events received yet"
         }
         return "$platform · $detail"
     }
@@ -3852,8 +3854,7 @@ class MainActivity : AppCompatActivity() {
                     else -> "Notification signals only · app-specific screen understanding not connected"
                 }
                 val captureSummary = captureHealth?.let { health ->
-                    if(health.savedScreens>0) " · ${health.savedScreens} screens saved · last ${captureTimestampLabel(health.lastSavedAt)}"
-                    else if(health.accessibilityEvents>0) " · ${health.accessibilityEvents} events · ${captureOutcomeLabel(health.lastOutcome)}"
+                    if(health.accessibilityEvents>0) " · ${health.savedScreens} saved · event ${captureTimestampLabel(health.lastEventAt)} · ${captureOutcomeLabel(health.lastOutcome)}"
                     else " · no screen event received yet"
                 }.orEmpty()
                 details.addView(label(subtitle + captureSummary, 8f, MUTED, false).apply {
@@ -4183,6 +4184,9 @@ class MainActivity : AppCompatActivity() {
             appearanceHandler.removeCallbacks(appearanceTick)
             appearanceHandler.postDelayed(appearanceTick,15*60*1000L)
             mapView.onResume()
+            if(selectedTab=="WORK" || selectedTab=="SOURCES" || selectedTab=="YOU") {
+                showTab(selectedTab)
+            }
             if(!sourceSignalReceiverRegistered) {
                 ContextCompat.registerReceiver(
                     this,
