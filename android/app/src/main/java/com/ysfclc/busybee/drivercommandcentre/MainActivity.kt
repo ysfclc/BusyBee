@@ -321,7 +321,7 @@ class MainActivity : AppCompatActivity() {
             uiCallbacks.post {
                 CrashDiagnostics.record(this,"map:ready")
                 map=instance
-                instance.setOnMapClickListener { coordinate ->
+                instance.addOnMapClickListener { coordinate ->
                     handleRenderedMapTap(instance,coordinate)
                 }
                 instance.setOnMarkerClickListener { marker ->
