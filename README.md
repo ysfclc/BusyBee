@@ -23,7 +23,15 @@ The map is the default launch surface and uses the full display. It is the spati
 - [Phase log](docs/PHASE_LOG.md)
 - [Android signing](docs/ANDROID_SIGNING.md)
 
-## Current engineering checkpoint — 2026-11-27
+## Current engineering checkpoint — 2026-12-20
+
+Mainline is `e1e2e0cb0f639c66af53cd3e76156c6eadaede47`. The driver-workspace foundation is implemented on main: deterministic projection of fresh/stale offers, provider activity, explicit active-trip evidence, navigation session and source health, wired into Work without introducing another persistent store. Its unit regression tests are included in the exact source revision.
+
+**Latest signed mainline APK:** [build-866](https://github.com/ysfclc/BusyBee/releases/tag/build-866), version `0.1.866`, package `com.ysfclc.busybee.drivercommandcentre`. Exact-source GitHub Actions run [#866](https://github.com/ysfclc/BusyBee/actions/runs/47859528219) completed successfully: Rust tests/native Android libraries, Android app tests, owned plaintext-observer POC tests/build, release signing, APK signature verification and provenance/checksum generation all passed.
+
+**Acceptance boundary:** CI and signing are verified; physical-device installation/update and workflow acceptance remain pending. The historical BB-002 `IllegalStateException` still lacks a reproducible screen/action sequence and target-device DIAG/logcat evidence. Do not treat build success or the workspace projection as proof that BB-002 is fixed. PR #58 remains a draft documentation handoff against an older source revision; it is not the current mainline checkpoint. See [the December 20 engineering checkpoint](docs/ENGINEERING_CHECKPOINT_2026-12-20.md).
+
+## Previous engineering checkpoint — 2026-11-27
 
 The map-first/native-capture integration (PR #16) is merged into `main` at merge commit `954bf872d29ea3e43c23f80d615487c902dbc8cc`. It restores the BusyBee adaptive launcher icon, the lifecycle-safe MapLibre tab host, crash diagnostics, route/navigation surface, capture workflows and typed Provider Bridge persistence.
 
