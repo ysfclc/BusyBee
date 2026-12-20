@@ -1,6 +1,7 @@
 # BusyBee — Driver Workflow Build Plan
 **Created:** 2026-12-07  
-**Baseline:** `main` at `44488840390ccba279c45659c4d34c750a5ad96d`  
+**Original baseline:** `main` at `44488840390ccba279c45659c4d34c750a5ad96d`  
+**Current mainline checkpoint (2026-12-20):** `e1e2e0cb0f639c66af53cd3e76156c6eadaede47`  
 **Status:** Active build plan. This document does not declare any feature complete.
 
 ## Product outcome
@@ -105,9 +106,17 @@ The existing four-item bottom navigation and map-first launch can remain; this i
 7. No hidden automation in third-party driver apps. Any external action is a visible handoff or a preview + explicit user confirmation through a supported mechanism.
 8. Preserve existing functionality and user data. Refactor only behind parity tests and recovery evidence.
 
+## Milestone 1 implementation checkpoint — 2026-12-20
+
+**Implemented on main:** commit `e1e2e0cb0f639c66af53cd3e76156c6eadaede47` adds `DriverWorkspaceState.kt`, `DriverWorkspaceStateBuilderTest.kt`, and the Work projection wiring. The deterministic snapshot composes fresh/stale pending offers, provider journey evidence, a separately represented navigation session, source health and pending evidence-review count. Tests cover freshness separation, accepted-offer/route non-equivalence to an active provider trip, explicit fresh trip-start evidence, and disabled/stale source counting.
+
+**Exact-source validation:** GitHub Actions run [#866](https://github.com/ysfclc/BusyBee/actions/runs/47859528219) succeeded. The job completed Rust domain tests, Android native builds, Android app tests, owned plaintext-observer POC tests/build, signed release APK assembly, signature verification and provenance/checksum generation. This is automated acceptance evidence only; target-device workflow and migration checks remain open.
+
+**Exit status:** implementation and CI gates passed; physical-device acceptance remains open. This milestone is not product-complete.
+
 ## Immediate implementation target
 
-Start with **Milestone 1**, not a visual repaint: build a deterministic, testable driver-workspace state model from the existing provider event ledger, offers, Drive session and connected-source health. This is the foundation that lets the UI show one coherent, truthful working state instead of several disconnected screens.
+Proceed to **Milestone 2 — Work that actually helps decide** only after the current stabilization/device gate is resolved. First obtain BB-002's actual DIAG/logcat evidence and reproduce the reported `IllegalStateException` on the target device. Do not infer that the successful build #866 fixed it. Once the stabilization gate is cleared, continue with the unified activity inbox and comparable-offer decision workflow, preserving source freshness, currency, missing fields and explicit provider handoff.
 
 ## Release gate
 
