@@ -25,7 +25,7 @@ The map is the default launch surface and uses the full display. It is the spati
 
 ## Current engineering checkpoint — 2026-12-20
 
-Mainline is `e1e2e0cb0f639c66af53cd3e76156c6eadaede47`. The driver-workspace foundation is implemented on main: deterministic projection of fresh/stale offers, provider activity, explicit active-trip evidence, navigation session and source health, wired into Work without introducing another persistent store. Its unit regression tests are included in the exact source revision.
+Application source baseline: `e1e2e0cb0f639c66af53cd3e76156c6eadaede47`. The documentation-only checkpoint now advances `main` through `5306839e384ad341b48a6b4fed46b704606f1562`. The driver-workspace foundation is implemented on main: deterministic projection of fresh/stale offers, provider activity, explicit active-trip evidence, navigation session and source health, wired into Work without introducing another persistent store. Its unit regression tests are included in the exact source revision.
 
 **Latest signed mainline APK:** [build-866](https://github.com/ysfclc/BusyBee/releases/tag/build-866), version `0.1.866`, package `com.ysfclc.busybee.drivercommandcentre`. Exact-source GitHub Actions run [#866](https://github.com/ysfclc/BusyBee/actions/runs/47859528219) completed successfully: Rust tests/native Android libraries, Android app tests, owned plaintext-observer POC tests/build, release signing, APK signature verification and provenance/checksum generation all passed.
 
