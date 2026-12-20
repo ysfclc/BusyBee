@@ -4,7 +4,8 @@
 
 - Repository: `ysfclc/BusyBee`
 - Default branch: `main`
-- Main HEAD: `e1e2e0cb0f639c66af53cd3e76156c6eadaede47`
+- Application source baseline before this documentation-only checkpoint: `e1e2e0cb0f639c66af53cd3e76156c6eadaede47`
+- Documentation-only main HEAD after this checkpoint: `5306839e384ad341b48a6b4fed46b704606f1562`
 - Latest source commit: [Build coherent driver workspace foundation](https://github.com/ysfclc/BusyBee/commit/e1e2e0cb0f639c66af53cd3e76156c6eadaede47)
 - Product authority: [README](../README.md), [canonical product contract](PRODUCT_CONTRACT.md), [roadmap](ROADMAP.md), [stabilization plan](STABILIZATION_PLAN.md).
 
