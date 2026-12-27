@@ -126,6 +126,13 @@ BusyBee is one driver operating experience. Drive, provider activity, offers, na
 - The read-only Provider Bridge projection keeps offer and trip evidence lanes separate for each supported provider, prioritises a fresh observed active trip in Drive, and surfaces source/freshness/completeness in Work. Accepted does not imply started; separate events are not linked without explicit provider identity.
 - Physical-device provider refresh and stale/fresh presentation checks remain pending.
 
-## Current increment
-
 The active route now receives a contrasting casing beneath the existing route line. The casing color adapts to day, dusk and night basemaps; route geometry, navigation calculations and route state are unchanged. Unit tests cover the visual policy. Physical-device visual acceptance remains pending.
+
+## Released mainline capture and map increment — 2026-12-07
+
+- Main commit: `44488840390ccba279c45659c4d34c750a5ad96d` (GitHub commit signature verified).
+- The increment adds privacy-preserving per-package capture-health counters/timestamps/outcomes; captures ordinary visible screens only from explicitly selected exact-package Uber/Bolt Driver apps; separates fresh offers from older stored offers using a 15-minute freshness policy; refreshes source health after returning from provider apps; and improves map rendered-feature hit testing, map palettes, driver-source controls, POI resolution and road-report symbols.
+- Workflow [#861](https://github.com/ysfclc/BusyBee/actions/runs/47732520654) passed all 29 steps: actionlint, Rust tests/native builds, Android tests, owned-app observer POC tests/build, persistent release-key preparation, release assembly, APK signature verification, provenance/checksum generation and publication.
+- Signed prerelease: [build-861](https://github.com/ysfclc/BusyBee/releases/tag/build-861), package `com.ysfclc.busybee.drivercommandcentre`, version `0.1.861`; GitHub release asset metadata reports APK SHA-256 `382f89d214b9fe3d53bfe4b60766fcaf9b10b66749f9709a980c6dc639235e81`.
+- **Not accepted on device:** map marker hit targets and visual hierarchy, capture permission/health behavior, actual Uber/Bolt screen coverage, update-over-existing data continuity, navigation/GPS lifecycle and day/night appearance still require the Redmi Note 12 Pro 5G.
+- This is a CI-verified source/release increment, not evidence that the earlier user-reported BB-001/BB-002 runtime defects are resolved. The STOP-WORK stabilization gate remains active; no additional feature work is authorised by this verification record.

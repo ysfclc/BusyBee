@@ -212,3 +212,8 @@ The next narrow stabilization change should separate “style is ready” from �
 - **Actual before fix:** No manifest `<queries>` entries existed for the exact Uber/Bolt package names. Android 11+ package visibility could make `getLaunchIntentForPackage()` report null.
 - **Source correction:** Added package visibility declarations for `com.ubercab.driver` and `ee.mtakso.driver`.
 - **Verification:** Manifest source read-back only. Confirm merged manifest and installed-app handoff on device after the next successful build.
+
+
+## 2026-12-07 governance checkpoint — STOP-WORK remains active
+
+Main has since advanced to `44488840390ccba279c45659c4d34c750a5ad96d`, and signed prerelease build-861 passed the complete CI workflow. This newer CI evidence supersedes the November runner-allocation failures for the current main revision; it does not supersede the target-device gates above. The original BB-001 action failure and BB-002 IllegalStateException still lack the required DIAG/logcat reproduction evidence in this repository record. The user-reported map, route, navigation and vehicle-profile acceptance items also remain unverified on the target device. Accordingly the stabilization freeze remains active: this checkpoint records a user-authored mainline increment and its CI evidence, but authorizes no additional feature work, speculative fixes, PR merges or claims of device stability. The next permitted engineering action is evidence-led diagnosis of BB-001/BB-002 followed by the corresponding target-device regression test.
