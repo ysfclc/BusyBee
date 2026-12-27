@@ -59,3 +59,12 @@
 - Added the initial project state ledger and requirement coverage matrix.
 - Corrected the README checkpoint to reflect the current Map, Offers, Earnings, Driver Hub and Sources surfaces.
 - GitHub Actions runs 47 and 48 ended before runner assignment (no steps executed); the previous green run 46 does not verify this change. See [the phase log](docs/PHASE_LOG.md).
+
+## 2026-12-27 — stabilization evidence checkpoint
+
+- Audited current main at `b0a07833ba5176a69c8918e03fe84803615fab32`; latest application source remains `e1e2e0cb0f639c66af53cd3e76156c6eadaede47` from 2026-12-07. Intervening main commits are documentation-only.
+- Reconfirmed exact-source Actions [#866](https://github.com/ysfclc/BusyBee/actions/runs/47859528219) passed Rust tests/native builds, Android tests, owned plaintext-observer POC tests/build, persistent release signing, APK signature verification and provenance/publication.
+- Reconfirmed signed [build-866](https://github.com/ysfclc/BusyBee/releases/tag/build-866): package `com.ysfclc.busybee.drivercommandcentre`, version `0.1.866`, APK SHA-256 `16c23d0e92a3df40c0f01ec7e7a67365f304e84196b3f4c859305158706f0f30`.
+- BB-001 and BB-002 remain un-reproduced in repository evidence; physical-device acceptance, Provider Bridge conflict/migration gates and owned-app POC acceptance remain outstanding.
+- PR #29 is closed unmerged; PR #58 remains an open draft based on an older source revision. Neither is treated as current mainline acceptance.
+- Stabilization STOP-WORK remains active. This run made documentation-only changes; no app source, schema, permission, package, signing or APK changes were made. See [the 2026-12-27 checkpoint](ENGINEERING_CHECKPOINT_2026-12-27.md).
